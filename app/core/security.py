@@ -1,0 +1,239 @@
+"""Security utilities: password hashing, JWT, AES-256 encryption, API key generation."""
+
+import base64
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from cryptography.fernet import Fernet
+from jose import JWTError, jwt
+from passlib.context import CryptContext
+
+from app.config import settings
+
+# Password hashing context
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+# AES-256 encryption (for provider API keys)
+_fernet: Fernet | None = None
+
+
+def get_fernet() -> Fernet:
+    """Get or create Fernet instance for AES-256 encryption."""
+    global _fernet
+    if _fernet is None:
+        # Ensure key is properly formatted as 32-byte base64
+        key = settings.aes_encryption_key.encode()
+        if len(key) != 44:  # Base64 encoded 32 bytes = 44 chars
+            # If not base64, derive a proper key
+            key = base64.urlsafe_b64encode(key[:32].ljust(32, b"0"))
+        _fernet = Fernet(key)
+    return _fernet
+
+
+# Password Hashing
+
+
+def hash_password(password: str) -> str:
+    """
+    Hash password using bcrypt.
+
+    Args:
+        password: Plain text password
+
+    Returns:
+        Hashed password
+    """
+    return pwd_context.hash(password)
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """
+    Verify password against hash.
+
+    Args:
+        plain_password: Plain text password
+        hashed_password: Hashed password
+
+    Returns:
+        True if password matches
+    """
+    return pwd_context.verify(plain_password, hashed_password)
+
+
+# JWT Token Generation
+
+
+def create_access_token(
+    data: dict[str, Any],
+    expires_delta: timedelta | None = None,
+) -> str:
+    """
+    Create JWT access token.
+
+    Args:
+        data: Token payload data
+        expires_delta: Token expiration time
+
+    Returns:
+        Encoded JWT token
+    """
+    to_encode = data.copy()
+
+    if expires_delta:
+        expire = datetime.now(timezone.utc) + expires_delta
+    else:
+        expire = datetime.now(timezone.utc) + timedelta(
+            minutes=settings.jwt_access_token_expire_minutes
+        )
+
+    to_encode.update({"exp": expire, "type": "access"})
+    return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def create_refresh_token(
+    data: dict[str, Any],
+    remember_me: bool = False,
+) -> str:
+    """
+    Create JWT refresh token.
+
+    Args:
+        data: Token payload data
+        remember_me: If True, use longer expiration (Gap #8)
+
+    Returns:
+        Encoded JWT token
+    """
+    to_encode = data.copy()
+
+    # Remember me: 30d short, 90d long (Gap #8)
+    if remember_me:
+        expire = datetime.now(timezone.utc) + timedelta(
+            days=settings.jwt_refresh_token_expire_days_long
+        )
+    else:
+        expire = datetime.now(timezone.utc) + timedelta(
+            days=settings.jwt_refresh_token_expire_days_short
+        )
+
+    to_encode.update({"exp": expire, "type": "refresh", "remember_me": remember_me})
+    return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_token(token: str) -> dict[str, Any]:
+    """
+    Decode and verify JWT token.
+
+    Args:
+        token: JWT token
+
+    Returns:
+        Token payload
+
+    Raises:
+        JWTError: If token is invalid
+    """
+    return jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+
+
+# AES-256 Encryption (for provider API keys)
+
+
+def encrypt_api_key(api_key: str) -> str:
+    """
+    Encrypt API key using AES-256.
+
+    Args:
+        api_key: Plain text API key
+
+    Returns:
+        Encrypted API key (base64 encoded)
+    """
+    fernet = get_fernet()
+    encrypted = fernet.encrypt(api_key.encode())
+    return base64.urlsafe_b64encode(encrypted).decode()
+
+
+def decrypt_api_key(encrypted_key: str) -> str:
+    """
+    Decrypt API key using AES-256.
+
+    Args:
+        encrypted_key: Encrypted API key (base64 encoded)
+
+    Returns:
+        Plain text API key
+
+    Raises:
+        Exception: If decryption fails
+    """
+    fernet = get_fernet()
+    encrypted_bytes = base64.urlsafe_b64decode(encrypted_key.encode())
+    decrypted = fernet.decrypt(encrypted_bytes)
+    return decrypted.decode()
+
+
+# Preto API Key Generation (Gap #11)
+
+
+def generate_api_key() -> tuple[str, str, str, str]:
+    """
+    Generate Preto API key.
+
+    Format: preto_live_<32 random hex chars>
+    or: preto_test_<32 random hex chars>
+
+    Returns:
+        Tuple of (full_key, prefix, key_hash, hint)
+        - full_key: The actual key to return to user (only shown once)
+        - prefix: "preto_live" or "preto_test" for indexing
+        - key_hash: Hashed key for storage
+        - hint: Last 4 characters for display
+    """
+    # Generate random key
+    random_part = secrets.token_hex(32)
+
+    # Use live prefix in production, test otherwise
+    prefix = "preto_live" if settings.is_production else "preto_test"
+
+    # Full key
+    full_key = f"{prefix}_{random_part}"
+
+    # Hash for storage
+    key_hash = hash_password(full_key)
+
+    # Hint (last 4 chars)
+    hint = random_part[-4:]
+
+    return full_key, prefix, key_hash, hint
+
+
+def verify_api_key(plain_key: str, key_hash: str) -> bool:
+    """
+    Verify API key against hash.
+
+    Args:
+        plain_key: Plain text API key
+        key_hash: Hashed API key
+
+    Returns:
+        True if key matches
+    """
+    return verify_password(plain_key, key_hash)
+
+
+# Token Generation (generic)
+
+
+def generate_token(length: int = 32) -> str:
+    """
+    Generate random token for email verification, password reset, etc.
+
+    Args:
+        length: Token length in bytes (default 32)
+
+    Returns:
+        URL-safe random token
+    """
+    return secrets.token_urlsafe(length)

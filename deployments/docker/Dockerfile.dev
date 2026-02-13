@@ -1,0 +1,30 @@
+# Development Dockerfile with auto-reload
+
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    libpq-dev \
+    gcc \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install uv for fast dependency installation
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+# Copy dependency files
+COPY pyproject.toml ./
+
+# Install dependencies including dev dependencies
+RUN uv pip install --system --no-cache ".[dev]"
+
+# Copy application code (will be mounted as volume in docker-compose)
+COPY . .
+
+# Expose port
+EXPOSE 8000
+
+# Run with auto-reload
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

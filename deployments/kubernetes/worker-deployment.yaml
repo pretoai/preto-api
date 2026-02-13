@@ -1,0 +1,113 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: preto-worker
+  namespace: preto
+  labels:
+    app: preto-worker
+    component: worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: preto-worker
+  template:
+    metadata:
+      labels:
+        app: preto-worker
+        component: worker
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/preto/worker:latest
+          imagePullPolicy: Always
+          command: ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=info"]
+          env:
+            - name: ENVIRONMENT
+              value: "production"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: database-url
+            - name: CLICKHOUSE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: clickhouse-url
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: redis-url
+            - name: CELERY_BROKER_URL
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: redis-url
+            - name: CELERY_RESULT_BACKEND
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: redis-url
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: preto-beat
+  namespace: preto
+  labels:
+    app: preto-beat
+    component: scheduler
+spec:
+  replicas: 1  # Beat must have exactly 1 replica
+  selector:
+    matchLabels:
+      app: preto-beat
+  template:
+    metadata:
+      labels:
+        app: preto-beat
+        component: scheduler
+    spec:
+      containers:
+        - name: beat
+          image: ghcr.io/preto/worker:latest
+          imagePullPolicy: Always
+          command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel=info"]
+          env:
+            - name: ENVIRONMENT
+              value: "production"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: database-url
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: redis-url
+            - name: CELERY_BROKER_URL
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: redis-url
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+      imagePullSecrets:
+        - name: ghcr-pull-secret

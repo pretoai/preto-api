@@ -1,0 +1,138 @@
+"""FastAPI application factory and configuration."""
+
+from contextlib import asynccontextmanager
+from typing import AsyncGenerator
+
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+
+from app.api.middleware.auth import AuthMiddleware
+from app.api.middleware.cors import setup_cors
+from app.api.middleware.error_handler import ErrorHandlerMiddleware
+from app.api.middleware.logging import RequestLoggingMiddleware
+from app.api.middleware.rate_limit import RateLimitMiddleware
+from app.api.middleware.request_id import RequestIDMiddleware
+from app.api.v1.alerts import router as alerts_router
+from app.api.v1.auth import router as auth_router
+from app.api.v1.billing import router as billing_router
+from app.api.v1.dashboard import router as dashboard_router
+from app.api.v1.health import router as health_router
+from app.api.v1.keys import router as keys_router
+from app.api.v1.logs import router as logs_router
+from app.api.v1.notifications import router as notifications_router
+from app.api.v1.onboarding import router as onboarding_router
+from app.api.v1.recommendations import router as recommendations_router
+from app.api.v1.settings import router as settings_router
+from app.api.v1.team import router as team_router
+from app.api.v1.usage import router as usage_router
+from app.api.v1.workspaces import router as workspaces_router
+from app.config import settings
+from app.core.clickhouse import close_clickhouse, init_clickhouse
+from app.core.database import close_db, init_db
+from app.core.redis import close_redis, init_redis
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """
+    Manage application lifespan (startup/shutdown).
+
+    Args:
+        app: FastAPI application instance
+
+    Yields:
+        None
+    """
+    # Startup
+    print("🚀 Starting Preto API...")
+
+    # Initialize database connections
+    try:
+        await init_db()
+        print("✓ PostgreSQL connected")
+    except Exception as e:
+        print(f"✗ PostgreSQL connection failed: {e}")
+
+    try:
+        await init_clickhouse()
+        print("✓ ClickHouse connected")
+    except Exception as e:
+        print(f"✗ ClickHouse connection failed: {e}")
+
+    try:
+        await init_redis()
+        print("✓ Redis connected")
+    except Exception as e:
+        print(f"✗ Redis connection failed: {e}")
+
+    print(f"✓ Environment: {settings.environment}")
+    print(f"✓ Debug mode: {settings.debug}")
+    print("🎉 Preto API started successfully!")
+
+    yield
+
+    # Shutdown
+    print("🛑 Shutting down Preto API...")
+    await close_db()
+    await close_clickhouse()
+    await close_redis()
+    print("✓ All connections closed")
+
+
+def create_app() -> FastAPI:
+    """
+    Create and configure FastAPI application.
+
+    Returns:
+        Configured FastAPI application
+    """
+    app = FastAPI(
+        title="Preto API",
+        description="LLM Cost Optimization & Analytics Backend",
+        version="0.1.0",
+        docs_url="/docs" if settings.debug else None,
+        redoc_url="/redoc" if settings.debug else None,
+        lifespan=lifespan,
+    )
+
+    # Setup CORS middleware (Gap #18)
+    setup_cors(app)
+
+    # Add middleware (order matters - first added = outermost layer)
+    app.add_middleware(ErrorHandlerMiddleware)  # Error handling (outermost)
+    app.add_middleware(RequestLoggingMiddleware)  # Logging (Gap #19)
+    app.add_middleware(RateLimitMiddleware)  # Rate limiting
+    app.add_middleware(RequestIDMiddleware)  # Request ID tracking
+    app.add_middleware(AuthMiddleware)  # Security headers
+
+    # Include routers
+    app.include_router(health_router, prefix=settings.api_prefix)
+    app.include_router(auth_router, prefix=settings.api_prefix)  # Authentication routes
+    app.include_router(onboarding_router, prefix=settings.api_prefix)  # Onboarding with first request polling
+    app.include_router(dashboard_router, prefix=settings.api_prefix)  # Dashboard
+    app.include_router(usage_router, prefix=settings.api_prefix)  # Usage Explorer (Gap #1)
+    app.include_router(recommendations_router, prefix=settings.api_prefix)  # Recommendations
+    app.include_router(notifications_router, prefix=settings.api_prefix)  # Notification bell (Gap #4)
+    app.include_router(alerts_router, prefix=settings.api_prefix)  # Alerts with plan tier enforcement (Gap #15)
+    app.include_router(logs_router, prefix=settings.api_prefix)  # Request logs with privacy
+    app.include_router(keys_router, prefix=settings.api_prefix)  # API keys with AES-256 (Gap #11)
+    app.include_router(team_router, prefix=settings.api_prefix)  # Team with shareable links (Gap #9)
+    app.include_router(settings_router, prefix=settings.api_prefix)  # Settings with data export (Gaps #3, #5)
+    app.include_router(workspaces_router, prefix=settings.api_prefix)  # Workspaces with deletion (Gap #2)
+    app.include_router(billing_router, prefix=settings.api_prefix)  # Stripe billing with webhooks
+
+    # Root endpoint
+    @app.get("/")
+    async def root() -> dict[str, str]:
+        """Root endpoint."""
+        return {
+            "name": "Preto API",
+            "version": "0.1.0",
+            "docs": f"{settings.api_prefix}/docs" if settings.debug else "disabled",
+        }
+
+    return app
+
+
+# Create app instance
+app = create_app()

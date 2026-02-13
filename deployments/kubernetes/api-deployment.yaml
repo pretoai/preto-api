@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: preto-api
+  namespace: preto
+  labels:
+    app: preto-api
+    component: api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: preto-api
+  template:
+    metadata:
+      labels:
+        app: preto-api
+        component: api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/preto/api:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: ENVIRONMENT
+              value: "production"
+            - name: DEBUG
+              value: "false"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: database-url
+            - name: CLICKHOUSE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: clickhouse-url
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: redis-url
+            - name: JWT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: jwt-secret-key
+            - name: AES_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: aes-encryption-key
+            - name: STRIPE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: stripe-secret-key
+            - name: STRIPE_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: preto-secrets
+                  key: stripe-webhook-secret
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+      imagePullSecrets:
+        - name: ghcr-pull-secret

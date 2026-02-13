@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: preto-api
+  namespace: preto
+  labels:
+    app: preto-api
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: 8000
+      protocol: TCP
+      name: http
+  selector:
+    app: preto-api
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: preto-api-ingress
+  namespace: preto
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/rate-limit: "100"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - api.preto.ai
+      secretName: preto-api-tls
+  rules:
+    - host: api.preto.ai
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: preto-api
+                port:
+                  number: 80

@@ -1,0 +1,35 @@
+version: '3.8'
+
+# Development overrides for docker-compose.yaml
+# Usage: docker-compose -f docker-compose.yaml -f docker-compose.dev.yaml up
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile.dev
+    environment:
+      - DEBUG=true
+      - DATABASE_ECHO=true
+      - LOG_LEVEL=DEBUG
+      - CELERY_TASK_ALWAYS_EAGER=false
+    volumes:
+      - ../../app:/app/app
+      - ../../tests:/app/tests
+      - ../../scripts:/app/scripts
+    ports:
+      - "8000:8000"
+      - "5678:5678"  # Debugger port
+
+  # Flower (Celery monitoring) - for Phase 6
+  # flower:
+  #   image: mher/flower:latest
+  #   container_name: preto-flower
+  #   environment:
+  #     - CELERY_BROKER_URL=redis://redis:6379/1
+  #     - CELERY_RESULT_BACKEND=redis://redis:6379/2
+  #     - FLOWER_PORT=5555
+  #   ports:
+  #     - "5555:5555"
+  #   depends_on:
+  #     - redis

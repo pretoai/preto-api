@@ -1,0 +1,241 @@
+"""Application constants and enums."""
+
+from enum import Enum
+from typing import Any
+
+
+class PlanTier(str, Enum):
+    """Subscription plan tiers."""
+
+    FREE = "free"
+    PRO = "pro"
+    BUSINESS = "business"
+
+
+class WorkspaceRole(str, Enum):
+    """Workspace member roles."""
+
+    OWNER = "owner"
+    ADMIN = "admin"
+    MEMBER = "member"
+    VIEWER = "viewer"
+
+
+class InviteStatus(str, Enum):
+    """Invite statuses."""
+
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    EXPIRED = "expired"
+    REVOKED = "revoked"
+
+
+class RecommendationType(str, Enum):
+    """Recommendation types."""
+
+    CONTEXT_OPTIMIZATION = "context_optimization"
+    MODEL_DOWNGRADE = "model_downgrade"
+    CACHING = "caching"
+    PROMPT_COMPRESSION = "prompt_compression"
+    BATCHING = "batching"
+
+
+class RecommendationStatus(str, Enum):
+    """Recommendation statuses."""
+
+    ACTIVE = "active"
+    IMPLEMENTED = "implemented"
+    DISMISSED = "dismissed"
+    EXPIRED = "expired"
+
+
+class AlertType(str, Enum):
+    """Alert types."""
+
+    BUDGET_THRESHOLD = "budget_threshold"
+    MODEL_BUDGET_THRESHOLD = "model_budget_threshold"
+    COST_SPIKE = "cost_spike"
+    DAILY_SUMMARY = "daily_summary"
+    ERROR_RATE = "error_rate"
+
+
+class AlertChannel(str, Enum):
+    """Alert notification channels."""
+
+    EMAIL = "email"
+    SLACK = "slack"
+    WEBHOOK = "webhook"
+
+
+class AlertSeverity(str, Enum):
+    """Alert severity levels."""
+
+    INFO = "info"
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+class ProviderKeyType(str, Enum):
+    """Third-party provider API key types."""
+
+    OPENAI = "openai"
+    ANTHROPIC = "anthropic"
+    GOOGLE = "google"
+    COHERE = "cohere"
+    CUSTOM = "custom"
+
+
+class DataExportFormat(str, Enum):
+    """Data export formats."""
+
+    JSON = "json"
+    CSV = "csv"
+
+
+# Plan Limits
+PLAN_LIMITS = {
+    PlanTier.FREE: {
+        "max_requests_per_month": 100_000,
+        "max_team_members": 1,
+        "max_workspaces": 1,
+        "alert_channels": [AlertChannel.EMAIL],
+        "data_retention_days": 30,
+        "recommendation_types": [
+            RecommendationType.CONTEXT_OPTIMIZATION,
+            RecommendationType.MODEL_DOWNGRADE,
+        ],
+        "features": {
+            "custom_provider_keys": False,
+            "advanced_analytics": False,
+            "priority_support": False,
+            "sso": False,
+        },
+    },
+    PlanTier.PRO: {
+        "max_requests_per_month": 1_000_000,
+        "max_team_members": 5,
+        "max_workspaces": 3,
+        "alert_channels": [AlertChannel.EMAIL, AlertChannel.SLACK],
+        "data_retention_days": 90,
+        "recommendation_types": [
+            RecommendationType.CONTEXT_OPTIMIZATION,
+            RecommendationType.MODEL_DOWNGRADE,
+            RecommendationType.CACHING,
+            RecommendationType.PROMPT_COMPRESSION,
+        ],
+        "features": {
+            "custom_provider_keys": True,
+            "advanced_analytics": True,
+            "priority_support": False,
+            "sso": False,
+        },
+    },
+    PlanTier.BUSINESS: {
+        "max_requests_per_month": -1,  # Unlimited
+        "max_team_members": -1,  # Unlimited
+        "max_workspaces": -1,  # Unlimited
+        "alert_channels": [AlertChannel.EMAIL, AlertChannel.SLACK, AlertChannel.WEBHOOK],
+        "data_retention_days": 365,
+        "recommendation_types": [
+            RecommendationType.CONTEXT_OPTIMIZATION,
+            RecommendationType.MODEL_DOWNGRADE,
+            RecommendationType.CACHING,
+            RecommendationType.PROMPT_COMPRESSION,
+            RecommendationType.BATCHING,
+        ],
+        "features": {
+            "custom_provider_keys": True,
+            "advanced_analytics": True,
+            "priority_support": True,
+            "sso": True,
+        },
+    },
+}
+
+
+# Role Permissions
+ROLE_PERMISSIONS = {
+    WorkspaceRole.OWNER: [
+        "workspace:delete",
+        "workspace:update",
+        "member:invite",
+        "member:remove",
+        "member:update_role",
+        "settings:update",
+        "billing:update",
+        "api_key:create",
+        "api_key:delete",
+        "provider_key:create",
+        "provider_key:delete",
+        "alert:create",
+        "alert:update",
+        "alert:delete",
+        "recommendation:update",
+    ],
+    WorkspaceRole.ADMIN: [
+        "workspace:update",
+        "member:invite",
+        "member:remove",
+        "settings:update",
+        "api_key:create",
+        "api_key:delete",
+        "provider_key:create",
+        "provider_key:delete",
+        "alert:create",
+        "alert:update",
+        "alert:delete",
+        "recommendation:update",
+    ],
+    WorkspaceRole.MEMBER: [
+        "api_key:create",
+        "api_key:delete",
+        "alert:create",
+        "alert:update",
+        "alert:delete",
+        "recommendation:update",
+    ],
+    WorkspaceRole.VIEWER: [],
+}
+
+
+def has_permission(role: WorkspaceRole, permission: str) -> bool:
+    """
+    Check if role has permission.
+
+    Args:
+        role: Workspace role
+        permission: Permission string (e.g., "workspace:delete")
+
+    Returns:
+        True if role has permission
+    """
+    return permission in ROLE_PERMISSIONS.get(role, [])
+
+
+def get_plan_limit(plan: PlanTier, limit_key: str) -> Any:
+    """
+    Get plan limit value.
+
+    Args:
+        plan: Plan tier
+        limit_key: Limit key (e.g., "max_team_members")
+
+    Returns:
+        Limit value or None
+    """
+    return PLAN_LIMITS.get(plan, {}).get(limit_key)
+
+
+def can_use_alert_channel(plan: PlanTier, channel: AlertChannel) -> bool:
+    """
+    Check if plan can use alert channel.
+
+    Args:
+        plan: Plan tier
+        channel: Alert channel
+
+    Returns:
+        True if plan can use channel
+    """
+    allowed_channels = PLAN_LIMITS.get(plan, {}).get("alert_channels", [])
+    return channel in allowed_channels

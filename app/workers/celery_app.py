@@ -1,0 +1,108 @@
+"""Celery application configuration."""
+
+from celery import Celery
+from celery.schedules import crontab
+
+from app.config import settings
+
+# Create Celery app
+celery_app = Celery(
+    "preto_worker",
+    broker=settings.celery_broker_url,
+    backend=settings.celery_result_backend,
+)
+
+# Celery configuration
+celery_app.conf.update(
+    task_serializer="json",
+    accept_content=["json"],
+    result_serializer="json",
+    timezone="UTC",
+    enable_utc=True,
+    task_track_started=True,
+    task_time_limit=600,  # 10 minutes hard limit
+    task_soft_time_limit=300,  # 5 minutes soft limit
+    worker_prefetch_multiplier=1,
+    worker_max_tasks_per_child=1000,
+    task_acks_late=True,
+    task_reject_on_worker_lost=True,
+    result_expires=3600,  # 1 hour
+)
+
+# Auto-discover tasks
+celery_app.autodiscover_tasks(
+    [
+        "app.workers.tasks.recommendation_task",
+        "app.workers.tasks.alert_budget_task",
+        "app.workers.tasks.alert_spike_task",
+        "app.workers.tasks.alert_daily_task",
+        "app.workers.tasks.alert_model_budget_task",
+        "app.workers.tasks.retention_task",
+        "app.workers.tasks.prompt_deletion_task",
+        "app.workers.tasks.workspace_deletion_task",
+        "app.workers.tasks.data_export_task",
+        "app.workers.tasks.savings_tracking_task",
+        "app.workers.tasks.weekly_report_task",
+        "app.workers.tasks.invite_cleanup_task",
+        "app.workers.tasks.email_task",
+    ]
+)
+
+# Beat schedule (periodic tasks)
+celery_app.conf.beat_schedule = {
+    # Recommendation detection - nightly at 03:00 UTC
+    "detect-recommendations": {
+        "task": "app.workers.tasks.recommendation_task.detect_recommendations_task",
+        "schedule": crontab(hour=3, minute=0),
+    },
+    # Budget threshold alerts - every 5 minutes
+    "check-budget-alerts": {
+        "task": "app.workers.tasks.alert_budget_task.check_budget_alerts_task",
+        "schedule": crontab(minute="*/5"),
+    },
+    # Model budget alerts - every 5 minutes (Gap #10)
+    "check-model-budget-alerts": {
+        "task": "app.workers.tasks.alert_model_budget_task.check_model_budget_alerts_task",
+        "schedule": crontab(minute="*/5"),
+    },
+    # Cost spike alerts - every hour
+    "check-spike-alerts": {
+        "task": "app.workers.tasks.alert_spike_task.check_spike_alerts_task",
+        "schedule": crontab(minute=0),
+    },
+    # Daily summary alerts - every hour (checks if ready to send)
+    "check-daily-summary-alerts": {
+        "task": "app.workers.tasks.alert_daily_task.check_daily_summary_alerts_task",
+        "schedule": crontab(minute=0),
+    },
+    # Data retention cleanup - nightly at 02:00 UTC
+    "cleanup-old-data": {
+        "task": "app.workers.tasks.retention_task.cleanup_old_data_task",
+        "schedule": crontab(hour=2, minute=0),
+    },
+    # Prompt deletion (Gap #3) - nightly at 02:30 UTC
+    "delete-disabled-prompts": {
+        "task": "app.workers.tasks.prompt_deletion_task.delete_disabled_prompts_task",
+        "schedule": crontab(hour=2, minute=30),
+    },
+    # Workspace deletion (Gap #2) - nightly at 05:00 UTC
+    "process-workspace-deletions": {
+        "task": "app.workers.tasks.workspace_deletion_task.process_workspace_deletions_task",
+        "schedule": crontab(hour=5, minute=0),
+    },
+    # Savings tracking - nightly at 04:00 UTC
+    "track-recommendation-savings": {
+        "task": "app.workers.tasks.savings_tracking_task.track_recommendation_savings_task",
+        "schedule": crontab(hour=4, minute=0),
+    },
+    # Weekly reports - Monday at 09:00 UTC
+    "send-weekly-reports": {
+        "task": "app.workers.tasks.weekly_report_task.send_weekly_reports_task",
+        "schedule": crontab(day_of_week=1, hour=9, minute=0),
+    },
+    # Invite cleanup - nightly at 01:00 UTC
+    "cleanup-expired-invites": {
+        "task": "app.workers.tasks.invite_cleanup_task.cleanup_expired_invites_task",
+        "schedule": crontab(hour=1, minute=0),
+    },
+}

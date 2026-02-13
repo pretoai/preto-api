@@ -1,0 +1,124 @@
+"""Redis connection and caching utilities."""
+
+import json
+from typing import Any
+
+import redis.asyncio as redis
+from redis.asyncio import Redis
+
+from app.config import settings
+
+# Global Redis client
+_redis_client: Redis | None = None
+
+
+async def get_redis() -> Redis:
+    """
+    Get or create Redis client instance.
+
+    Returns:
+        Redis: Redis async client
+    """
+    global _redis_client
+    if _redis_client is None:
+        _redis_client = redis.from_url(
+            settings.redis_url,
+            encoding="utf-8",
+            decode_responses=True,
+            max_connections=settings.redis_max_connections,
+        )
+    return _redis_client
+
+
+async def get_cache(key: str) -> Any | None:
+    """
+    Get value from Redis cache.
+
+    Args:
+        key: Cache key
+
+    Returns:
+        Cached value or None
+    """
+    client = await get_redis()
+    value = await client.get(key)
+    if value:
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return value
+    return None
+
+
+async def set_cache(
+    key: str,
+    value: Any,
+    ttl: int | None = None,
+) -> None:
+    """
+    Set value in Redis cache.
+
+    Args:
+        key: Cache key
+        value: Value to cache
+        ttl: Time to live in seconds (default: settings.redis_cache_ttl)
+    """
+    client = await get_redis()
+    if ttl is None:
+        ttl = settings.redis_cache_ttl
+
+    if isinstance(value, (dict, list)):
+        value = json.dumps(value)
+
+    await client.setex(key, ttl, value)
+
+
+async def delete_cache(key: str) -> None:
+    """
+    Delete key from Redis cache.
+
+    Args:
+        key: Cache key
+    """
+    client = await get_redis()
+    await client.delete(key)
+
+
+async def delete_cache_pattern(pattern: str) -> None:
+    """
+    Delete all keys matching pattern from Redis cache.
+
+    Args:
+        pattern: Key pattern (e.g., "workspace:123:*")
+    """
+    client = await get_redis()
+    async for key in client.scan_iter(match=pattern):
+        await client.delete(key)
+
+
+async def cache_key_exists(key: str) -> bool:
+    """
+    Check if cache key exists.
+
+    Args:
+        key: Cache key
+
+    Returns:
+        True if key exists
+    """
+    client = await get_redis()
+    return await client.exists(key) > 0
+
+
+async def init_redis() -> None:
+    """Initialize and test Redis connection."""
+    client = await get_redis()
+    await client.ping()
+
+
+async def close_redis() -> None:
+    """Close Redis connection."""
+    global _redis_client
+    if _redis_client is not None:
+        await _redis_client.close()
+        _redis_client = None

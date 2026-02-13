@@ -1,0 +1,77 @@
+"""Workspace model."""
+
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Boolean, DateTime, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.constants import PlanTier
+from app.models.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.workspace_member import WorkspaceMember
+
+
+class Workspace(Base, TimestampMixin):
+    """Workspace/Organization model."""
+
+    __tablename__ = "workspaces"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    slug: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+
+    # Billing
+    plan: Mapped[str] = mapped_column(
+        String(50),
+        default=PlanTier.FREE.value,
+        nullable=False,
+    )
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    stripe_subscription_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    # Settings
+    timezone: Mapped[str] = mapped_column(String(50), default="UTC", nullable=False)
+    monthly_budget: Mapped[int | None] = mapped_column(Integer, nullable=True)  # in cents
+
+    # Privacy Settings
+    log_prompts: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    log_completions: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    # Workspace Deletion (Gap #2)
+    deletion_scheduled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    deletion_requested_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    deletion_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # Shareable Invite Link (Gap #9)
+    invite_link_token: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
+    invite_link_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    # Status
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    # Relationships
+    members: Mapped[list["WorkspaceMember"]] = relationship(
+        "WorkspaceMember",
+        back_populates="workspace",
+        cascade="all, delete-orphan",
+    )
+
+    @property
+    def log_prompts_and_completions(self) -> bool:
+        """Helper property for privacy enforcement (Gap #3).
+
+        Returns True only if both log_prompts AND log_completions are enabled.
+        """
+        return self.log_prompts and self.log_completions
+
+    def __repr__(self) -> str:
+        """String representation."""
+        return f"<Workspace(id={self.id}, name={self.name}, plan={self.plan})>"

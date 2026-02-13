@@ -1,0 +1,133 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: preto-postgres
+    environment:
+      POSTGRES_DB: preto
+      POSTGRES_USER: preto
+      POSTGRES_PASSWORD: preto_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U preto"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ClickHouse Analytics Database
+  clickhouse:
+    image: clickhouse/clickhouse-server:24-alpine
+    container_name: preto-clickhouse
+    environment:
+      CLICKHOUSE_DB: preto_analytics
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ""
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./scripts/clickhouse_schema.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "localhost:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache & Queue
+  redis:
+    image: redis:7-alpine
+    container_name: preto-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Mailpit (Email testing in development)
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: preto-mailpit
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # Web UI
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
+  # FastAPI Application (will be added in dev override)
+  api:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile.dev
+    container_name: preto-api
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - DATABASE_URL=postgresql+asyncpg://preto:preto_password@postgres:5432/preto
+      - CLICKHOUSE_HOST=clickhouse
+      - REDIS_URL=redis://redis:6379/0
+      - SMTP_HOST=mailpit
+      - SMTP_PORT=1025
+    volumes:
+      - ../../app:/app/app
+      - ../../tests:/app/tests
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Celery Worker (will be fully configured in Phase 6)
+  # worker:
+  #   build:
+  #     context: ../..
+  #     dockerfile: deployments/docker/Dockerfile.worker
+  #   container_name: preto-worker
+  #   environment:
+  #     - ENVIRONMENT=development
+  #     - DATABASE_URL=postgresql+asyncpg://preto:preto_password@postgres:5432/preto
+  #     - CELERY_BROKER_URL=redis://redis:6379/1
+  #     - CELERY_RESULT_BACKEND=redis://redis:6379/2
+  #   depends_on:
+  #     - postgres
+  #     - redis
+  #   command: celery -A app.workers.celery_app worker --loglevel=info
+
+  # Celery Beat Scheduler (will be fully configured in Phase 6)
+  # beat:
+  #   build:
+  #     context: ../..
+  #     dockerfile: deployments/docker/Dockerfile.worker
+  #   container_name: preto-beat
+  #   environment:
+  #     - ENVIRONMENT=development
+  #     - DATABASE_URL=postgresql+asyncpg://preto:preto_password@postgres:5432/preto
+  #     - CELERY_BROKER_URL=redis://redis:6379/1
+  #     - CELERY_RESULT_BACKEND=redis://redis:6379/2
+  #   depends_on:
+  #     - postgres
+  #     - redis
+  #   command: celery -A app.workers.celery_app beat --loglevel=info
+
+volumes:
+  postgres_data:
+  clickhouse_data:
+  redis_data:
