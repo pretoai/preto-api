@@ -53,9 +53,9 @@ class AlertEngine:
         query = """
         SELECT SUM(total_cost_cents) as total_cost
         FROM llm_requests
-        WHERE workspace_id = %(workspace_id)s
-          AND timestamp >= %(start_date)s
-          AND timestamp < %(end_date)s
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND timestamp >= {start_date:DateTime}
+          AND timestamp < {end_date:DateTime}
         """
         result = ch_client.query(
             query,
@@ -126,10 +126,10 @@ class AlertEngine:
         query = """
         SELECT SUM(total_cost_cents) as total_cost
         FROM llm_requests
-        WHERE workspace_id = %(workspace_id)s
-          AND model = %(model)s
-          AND timestamp >= %(start_date)s
-          AND timestamp < %(end_date)s
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND model = {model:String}
+          AND timestamp >= {start_date:DateTime}
+          AND timestamp < {end_date:DateTime}
         """
         result = ch_client.query(
             query,
@@ -196,9 +196,9 @@ class AlertEngine:
         FROM (
             SELECT toStartOfHour(timestamp) as hour, SUM(total_cost_cents) as hourly_cost
             FROM llm_requests
-            WHERE workspace_id = %(workspace_id)s
-              AND timestamp >= %(lookback_start)s
-              AND timestamp < %(current_hour)s
+            WHERE workspace_id = {workspace_id:UInt32}
+              AND timestamp >= {lookback_start:DateTime}
+              AND timestamp < {current_hour:DateTime}
             GROUP BY hour
         )
         """
@@ -217,9 +217,9 @@ class AlertEngine:
         current_query = """
         SELECT SUM(total_cost_cents) as current_cost
         FROM llm_requests
-        WHERE workspace_id = %(workspace_id)s
-          AND timestamp >= %(current_hour)s
-          AND timestamp < %(now)s
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND timestamp >= {current_hour:DateTime}
+          AND timestamp < {now:DateTime}
         """
         current_result = ch_client.query(
             current_query,
@@ -286,9 +286,9 @@ class AlertEngine:
             COUNT(DISTINCT model) as models_used,
             COUNT(DISTINCT end_user_id) as unique_users
         FROM llm_requests
-        WHERE workspace_id = %(workspace_id)s
-          AND timestamp >= %(start)s
-          AND timestamp < %(end)s
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND timestamp >= {start:DateTime}
+          AND timestamp < {end:DateTime}
         """
         result = ch_client.query(
             query,
@@ -352,9 +352,9 @@ class AlertEngine:
             COUNT(*) as total_requests,
             SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) as error_requests
         FROM llm_requests
-        WHERE workspace_id = %(workspace_id)s
-          AND timestamp >= %(start)s
-          AND timestamp < %(end)s
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND timestamp >= {start:DateTime}
+          AND timestamp < {end:DateTime}
         """
         result = ch_client.query(
             query,

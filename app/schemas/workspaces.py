@@ -19,6 +19,12 @@ class WorkspaceResponse(BaseModel):
     created_at: str
 
 
+class WorkspaceCreate(BaseModel):
+    """Request to create workspace."""
+
+    name: str = Field(..., min_length=1, max_length=255, description="Workspace name")
+
+
 class WorkspaceUpdate(BaseModel):
     """Request to update workspace."""
 

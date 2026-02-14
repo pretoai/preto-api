@@ -3,10 +3,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_current_workspace, get_db
+from app.api.deps import get_current_member, get_current_user, get_current_workspace, get_db
 from app.core.permissions import require_permission
 from app.models.user import User
 from app.models.workspace import Workspace
+from app.models.workspace_member import WorkspaceMember
 from app.schemas.team import (
     AcceptInviteLinkResponse,
     InviteLinkCreate,
@@ -32,6 +33,7 @@ router = APIRouter(prefix="/team", tags=["team"])
 )
 @require_permission("team:read")
 async def get_team_members(
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> list[TeamMemberResponse]:
@@ -52,6 +54,7 @@ async def get_team_members(
 async def update_member_role(
     member_id: int,
     request: UpdateMemberRoleRequest,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -75,6 +78,7 @@ async def update_member_role(
 @require_permission("team:write")
 async def remove_member(
     member_id: int,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -97,6 +101,7 @@ async def remove_member(
 @require_permission("team:owner")
 async def transfer_ownership(
     request: TransferOwnershipRequest,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -129,6 +134,7 @@ async def transfer_ownership(
 @require_permission("team:write")
 async def create_invite_link(
     request: InviteLinkCreate,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -159,6 +165,7 @@ async def create_invite_link(
 )
 @require_permission("team:read")
 async def get_invite_link(
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> InviteLinkResponse | None:
@@ -179,6 +186,7 @@ async def get_invite_link(
 )
 @require_permission("team:write")
 async def revoke_invite_link(
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

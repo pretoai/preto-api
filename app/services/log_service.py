@@ -57,9 +57,9 @@ class LogService:
 
         # Build WHERE clause
         where_clauses = [
-            "workspace_id = %(workspace_id)s",
-            "timestamp >= %(start_date)s",
-            "timestamp < %(end_date)s",
+            "workspace_id = {workspace_id:UInt32}",
+            "timestamp >= {start_date:DateTime}",
+            "timestamp < {end_date:DateTime}",
         ]
         params = {
             "workspace_id": workspace.id,
@@ -68,31 +68,32 @@ class LogService:
         }
 
         if model:
-            where_clauses.append("model = %(model)s")
+            where_clauses.append("model = {model:String}")
             params["model"] = model
 
         if feature:
-            where_clauses.append("feature = %(feature)s")
+            where_clauses.append("feature = {feature:String}")
             params["feature"] = feature
 
         if end_user_id:
-            where_clauses.append("end_user_id = %(end_user_id)s")
+            where_clauses.append("end_user_id = {end_user_id:String}")
             params["end_user_id"] = end_user_id
 
         if search:
-            where_clauses.append("metadata LIKE %(search)s")
+            # Search in error_message since metadata column doesn't exist
+            where_clauses.append("error_message LIKE {search:String}")
             params["search"] = f"%{search}%"
 
         if min_cost_cents is not None:
-            where_clauses.append("total_cost_cents >= %(min_cost)s")
+            where_clauses.append("total_cost_cents >= {min_cost:UInt32}")
             params["min_cost"] = min_cost_cents
 
         if max_cost_cents is not None:
-            where_clauses.append("total_cost_cents <= %(max_cost)s")
+            where_clauses.append("total_cost_cents <= {max_cost:UInt32}")
             params["max_cost"] = max_cost_cents
 
         if status_code is not None:
-            where_clauses.append("status_code = %(status_code)s")
+            where_clauses.append("status = {status_code:UInt16}")
             params["status_code"] = status_code
 
         where_clause = " AND ".join(where_clauses)
@@ -114,20 +115,20 @@ class LogService:
             model,
             feature,
             end_user_id,
-            prompt,
-            completion,
+            '' as prompt,
+            '' as completion,
             prompt_tokens,
             completion_tokens,
             total_tokens,
             total_cost_cents,
-            status_code,
+            status,
             latency_ms,
-            metadata
+            '' as metadata
         FROM llm_requests
         WHERE {where_clause}
         ORDER BY timestamp DESC
-        LIMIT %(limit)s
-        OFFSET %(offset)s
+        LIMIT {{limit:UInt32}}
+        OFFSET {{offset:UInt32}}
         """
         params["limit"] = limit
         params["offset"] = offset
@@ -149,7 +150,7 @@ class LogService:
                 completion_tokens,
                 total_tokens,
                 total_cost_cents,
-                status_code,
+                status,
                 latency_ms,
                 metadata,
             ) = row
@@ -172,7 +173,7 @@ class LogService:
                     "completion_tokens": completion_tokens,
                     "total_tokens": total_tokens,
                     "total_cost_cents": total_cost_cents,
-                    "status_code": status_code,
+                    "status_code": status,
                     "latency_ms": latency_ms,
                     "metadata": metadata,
                 }
@@ -204,20 +205,20 @@ class LogService:
             model,
             feature,
             end_user_id,
-            prompt,
-            completion,
+            '' as prompt,
+            '' as completion,
             prompt_tokens,
             completion_tokens,
             total_tokens,
             total_cost_cents,
-            status_code,
+            status,
             latency_ms,
-            metadata,
+            '' as metadata,
             provider,
-            provider_request_id
+            '' as provider_request_id
         FROM llm_requests
-        WHERE workspace_id = %(workspace_id)s
-          AND request_id = %(request_id)s
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND request_id = {request_id:String}
         LIMIT 1
         """
         result = ch_client.query(
@@ -244,7 +245,7 @@ class LogService:
             completion_tokens,
             total_tokens,
             total_cost_cents,
-            status_code,
+            status,
             latency_ms,
             metadata,
             provider,

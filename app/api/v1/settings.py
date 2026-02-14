@@ -3,10 +3,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_current_workspace, get_db
+from app.api.deps import get_current_member, get_current_user, get_current_workspace, get_db
 from app.core.permissions import require_permission
 from app.models.user import User
 from app.models.workspace import Workspace
+from app.models.workspace_member import WorkspaceMember
 from app.schemas.settings import (
     DataExportRequest,
     DataExportResponse,
@@ -31,6 +32,7 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 )
 @require_permission("settings:read")
 async def get_privacy_settings(
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
 ) -> PrivacySettingsResponse:
     """Get privacy settings (Gap #3)."""
@@ -49,6 +51,7 @@ async def get_privacy_settings(
 @require_permission("settings:write")
 async def update_privacy_settings(
     request: PrivacySettingsUpdate,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> PrivacySettingsResponse:
@@ -83,6 +86,7 @@ async def update_privacy_settings(
 )
 @require_permission("settings:read")
 async def get_general_settings(
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
 ) -> GeneralSettingsResponse:
     """Get general settings."""
@@ -101,6 +105,7 @@ async def get_general_settings(
 @require_permission("settings:write")
 async def update_general_settings(
     request: GeneralSettingsUpdate,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> GeneralSettingsResponse:
@@ -132,6 +137,7 @@ async def update_general_settings(
 @require_permission("settings:write")
 async def export_all_data(
     request: DataExportRequest,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

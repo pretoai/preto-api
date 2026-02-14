@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.workspace import Workspace
+from app.repositories.member_repo import MemberRepository
 from app.repositories.workspace_repo import WorkspaceRepository
 
 
@@ -15,6 +16,87 @@ class WorkspaceService:
         """Initialize service."""
         self.db = db
         self.workspace_repo = WorkspaceRepository(db)
+        self.member_repo = MemberRepository(db)
+
+    async def get_user_workspaces(self, user_id: int) -> list[dict]:
+        """
+        Get all workspaces for a user.
+
+        Args:
+            user_id: User ID
+
+        Returns:
+            List of workspace dicts
+        """
+        workspaces = await self.workspace_repo.get_user_workspaces(user_id)
+        return [
+            {
+                "id": ws.id,
+                "name": ws.name,
+                "slug": ws.slug,
+                "plan": ws.plan,
+                "timezone": ws.timezone,
+                "monthly_budget": ws.monthly_budget,
+                "log_prompts": ws.log_prompts,
+                "log_completions": ws.log_completions,
+                "is_active": ws.is_active,
+                "deletion_scheduled_at": ws.deletion_scheduled_at.isoformat()
+                if ws.deletion_scheduled_at
+                else None,
+                "created_at": ws.created_at.isoformat(),
+            }
+            for ws in workspaces
+        ]
+
+    async def create_workspace(
+        self,
+        name: str,
+        owner_user_id: int,
+    ) -> dict:
+        """
+        Create a new workspace.
+
+        Args:
+            name: Workspace name
+            owner_user_id: User ID of workspace owner
+
+        Returns:
+            Created workspace dict
+        """
+        import re
+
+        # Generate slug from name
+        slug = re.sub(r"[^a-z0-9-]", "", name.lower().replace(" ", "-"))
+
+        # Create workspace
+        workspace = await self.workspace_repo.create(
+            name=name,
+            slug=slug,
+            owner_user_id=owner_user_id,
+        )
+
+        # Create workspace membership for owner
+        await self.member_repo.create(
+            workspace_id=workspace.id,
+            user_id=owner_user_id,
+            role="owner",
+        )
+
+        return {
+            "id": workspace.id,
+            "name": workspace.name,
+            "slug": workspace.slug,
+            "plan": workspace.plan,
+            "timezone": workspace.timezone,
+            "monthly_budget": workspace.monthly_budget,
+            "log_prompts": workspace.log_prompts,
+            "log_completions": workspace.log_completions,
+            "is_active": workspace.is_active,
+            "deletion_scheduled_at": workspace.deletion_scheduled_at.isoformat()
+            if workspace.deletion_scheduled_at
+            else None,
+            "created_at": workspace.created_at.isoformat(),
+        }
 
     async def get_workspace(self, workspace_id: int) -> dict:
         """
@@ -231,9 +313,9 @@ class WorkspaceService:
         from app.core.clickhouse import get_clickhouse_client
 
         ch_client = get_clickhouse_client()
-        ch_client.execute(
-            "ALTER TABLE llm_requests DELETE WHERE workspace_id = %(workspace_id)s",
-            {"workspace_id": workspace_id},
+        ch_client.query(
+            "ALTER TABLE llm_requests DELETE WHERE workspace_id = {workspace_id:UInt32}",
+            parameters={"workspace_id": workspace_id},
         )
 
         # Delete from PostgreSQL (cascade handles related records)

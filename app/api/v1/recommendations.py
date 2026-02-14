@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_current_workspace, get_db
+from app.api.deps import get_current_member, get_current_user, get_current_workspace, get_db
 from app.core.constants import RecommendationStatus
 from app.core.permissions import require_permission
 from app.models.user import User
@@ -92,6 +92,7 @@ async def get_recommendation_summary(
 @require_permission("recommendation:update")
 async def generate_recommendations(
     data: GenerateRecommendationsRequest,
+    current_member: Annotated[WorkspaceMember, Depends(get_current_member)],
     current_user: Annotated[User, Depends(get_current_user)],
     workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -129,6 +130,7 @@ async def generate_recommendations(
 @require_permission("recommendation:update")
 async def implement_recommendation(
     recommendation_id: int,
+    current_member: Annotated[WorkspaceMember, Depends(get_current_member)],
     current_user: Annotated[User, Depends(get_current_user)],
     workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -164,6 +166,7 @@ async def implement_recommendation(
 async def dismiss_recommendation(
     recommendation_id: int,
     data: DismissRecommendationRequest,
+    current_member: Annotated[WorkspaceMember, Depends(get_current_member)],
     current_user: Annotated[User, Depends(get_current_user)],
     workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -199,6 +202,7 @@ async def dismiss_recommendation(
 async def update_savings(
     recommendation_id: int,
     data: UpdateSavingsRequest,
+    current_member: Annotated[WorkspaceMember, Depends(get_current_member)],
     current_user: Annotated[User, Depends(get_current_user)],
     workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],

@@ -3,10 +3,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_current_workspace, get_db
+from app.api.deps import get_current_member, get_current_user, get_current_workspace, get_db
 from app.core.permissions import require_permission
 from app.models.user import User
 from app.models.workspace import Workspace
+from app.models.workspace_member import WorkspaceMember
 from app.schemas.alerts import (
     AlertEventDetailResponse,
     AlertEventListResponse,
@@ -31,9 +32,10 @@ router = APIRouter(prefix="/alerts", tags=["alerts"])
     summary="Create alert rule with plan tier enforcement (Gap #15)",
     description="Create a new alert rule. Plan tier enforcement: Free=EMAIL only, Pro=EMAIL+SLACK, Business=ALL.",
 )
-@require_permission("alerts:write")
+@require_permission("alert:create")
 async def create_alert_rule(
     request: AlertRuleCreate,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -74,8 +76,9 @@ async def create_alert_rule(
     summary="Get all alert rules",
     description="Get all alert rules for workspace.",
 )
-@require_permission("alerts:read")
+@require_permission("alert:read")
 async def get_alert_rules(
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> list[AlertRuleResponse]:
@@ -92,9 +95,10 @@ async def get_alert_rules(
     summary="Get alert rule detail",
     description="Get detailed alert rule by ID.",
 )
-@require_permission("alerts:read")
+@require_permission("alert:read")
 async def get_alert_rule(
     rule_id: int,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> AlertRuleDetailResponse:
@@ -130,10 +134,11 @@ async def get_alert_rule(
     summary="Update alert rule with plan tier enforcement",
     description="Update an existing alert rule. Plan tier enforcement applies to channel changes.",
 )
-@require_permission("alerts:write")
+@require_permission("alert:create")
 async def update_alert_rule(
     rule_id: int,
     request: AlertRuleUpdate,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> AlertRuleResponse:
@@ -180,9 +185,10 @@ async def update_alert_rule(
     summary="Delete alert rule",
     description="Delete an alert rule.",
 )
-@require_permission("alerts:write")
+@require_permission("alert:create")
 async def delete_alert_rule(
     rule_id: int,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -200,10 +206,11 @@ async def delete_alert_rule(
     summary="Get alert events",
     description="Get alert events for workspace with pagination.",
 )
-@require_permission("alerts:read")
+@require_permission("alert:read")
 async def get_alert_events(
     limit: int = 100,
     offset: int = 0,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> AlertEventListResponse:
@@ -243,9 +250,10 @@ async def get_alert_events(
     summary="Get alert event detail",
     description="Get detailed alert event by ID.",
 )
-@require_permission("alerts:read")
+@require_permission("alert:read")
 async def get_alert_event(
     event_id: int,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> AlertEventDetailResponse:
