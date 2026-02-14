@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.clickhouse import get_clickhouse_client
+from app.core.clickhouse import execute_query
 from app.core.redis import get_redis
 
 
@@ -67,15 +67,14 @@ class OnboardingService:
             has_first_request = cached_status.decode() == "true"
         else:
             # Query ClickHouse
-            ch_client = get_clickhouse_client()
             query = """
             SELECT COUNT(*) as request_count
             FROM llm_requests
-            WHERE workspace_id = %(workspace_id)s
+            WHERE workspace_id = {workspace_id:UInt32}
             LIMIT 1
             """
-            result = ch_client.execute(query, {"workspace_id": workspace_id})
-            has_first_request = result[0][0] > 0 if result else False
+            result = execute_query(query, {"workspace_id": workspace_id})
+            has_first_request = result.first_row[0] > 0 if result.row_count > 0 else False
 
             # Cache result for 1 minute
             await redis_client.setex(
@@ -139,33 +138,37 @@ class OnboardingService:
 
         # Check cache
         cached_status = await redis_client.get(cache_key)
-        if cached_status and cached_status.decode() == "true":
+        if cached_status and cached_status == "true":
             # Get cached details
             cached_details = await redis_client.get(details_key)
             if cached_details:
                 import json
 
-                details = json.loads(cached_details.decode())
+                details = json.loads(cached_details)
                 return {"has_request": True, "details": details}
 
-        # Query ClickHouse
-        ch_client = get_clickhouse_client()
-        query = """
-        SELECT
-            timestamp,
-            model,
-            feature,
-            total_tokens,
-            total_cost_cents
-        FROM llm_requests
-        WHERE workspace_id = %(workspace_id)s
-        ORDER BY timestamp ASC
-        LIMIT 1
-        """
-        result = ch_client.execute(query, {"workspace_id": workspace_id})
+        # Query ClickHouse with timeout
+        try:
+            query = """
+            SELECT
+                timestamp,
+                model,
+                feature,
+                total_tokens,
+                total_cost_cents
+            FROM llm_requests
+            WHERE workspace_id = {workspace_id:UInt32}
+            ORDER BY timestamp ASC
+            LIMIT 1
+            """
+            result = execute_query(query, {"workspace_id": workspace_id})
+        except Exception as e:
+            # ClickHouse error - return no request found
+            print(f"⚠️  ClickHouse query failed for workspace {workspace_id}: {e}")
+            return {"has_request": False, "details": None}
 
-        if result and len(result) > 0:
-            row = result[0]
+        if result.row_count > 0:
+            row = result.first_row
             details = {
                 "timestamp": row[0].isoformat() if row[0] else None,
                 "model": row[1],

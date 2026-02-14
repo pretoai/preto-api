@@ -29,6 +29,7 @@ from app.api.v1.workspaces import router as workspaces_router
 from app.config import settings
 from app.core.clickhouse import close_clickhouse, init_clickhouse
 from app.core.database import close_db, init_db
+from app.core.db_utils import fix_sequences
 from app.core.redis import close_redis, init_redis
 
 
@@ -50,6 +51,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         await init_db()
         print("✓ PostgreSQL connected")
+
+        # Fix sequences to prevent IntegrityError
+        await fix_sequences()
+        print("✓ Database sequences synchronized")
     except Exception as e:
         print(f"✗ PostgreSQL connection failed: {e}")
 

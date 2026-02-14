@@ -181,21 +181,23 @@ def generate_api_key() -> tuple[str, str, str, str]:
     """
     Generate Preto API key.
 
-    Format: preto_live_<32 random hex chars>
-    or: preto_test_<32 random hex chars>
+    Format: pk_live_<32 alphanumeric chars>
+    or: pk_test_<32 alphanumeric chars>
 
     Returns:
         Tuple of (full_key, prefix, key_hash, hint)
         - full_key: The actual key to return to user (only shown once)
-        - prefix: "preto_live" or "preto_test" for indexing
+        - prefix: "pk_live" or "pk_test" for indexing
         - key_hash: Hashed key for storage
         - hint: Last 4 characters for display
     """
-    # Generate random key
-    random_part = secrets.token_hex(32)
+    # Generate 32 random alphanumeric characters
+    import string
+    alphabet = string.ascii_letters + string.digits  # a-zA-Z0-9
+    random_part = ''.join(secrets.choice(alphabet) for _ in range(32))
 
     # Use live prefix in production, test otherwise
-    prefix = "preto_live" if settings.is_production else "preto_test"
+    prefix = "pk_live" if settings.is_production else "pk_test"
 
     # Full key
     full_key = f"{prefix}_{random_part}"

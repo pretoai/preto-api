@@ -125,7 +125,7 @@ class AuthService:
         email: str,
         password: str,
         remember_me: bool = False,
-    ) -> tuple[str, str]:
+    ) -> tuple[str, str, User]:
         """
         Login user with progressive lockout and remember me (Gaps #7, #8).
 
@@ -140,7 +140,7 @@ class AuthService:
             remember_me: If True, refresh token expires in 90 days vs 30 days
 
         Returns:
-            Tuple of (access_token, refresh_token)
+            Tuple of (access_token, refresh_token, user)
 
         Raises:
             AccountLockedException: If account is locked (Gap #7)
@@ -195,7 +195,7 @@ class AuthService:
 
         await self.db.commit()
 
-        return access_token, refresh_token_str
+        return access_token, refresh_token_str, user
 
     async def _handle_failed_login(self, user: User) -> None:
         """

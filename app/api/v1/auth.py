@@ -80,6 +80,9 @@ async def signup(
             verification_url=verification_url,
         )
 
+        # New users always start with onboarding
+        redirect_url = "/onboarding/connect"
+
         return SignupResponse(
             user_id=user.id,
             email=user.email,
@@ -89,6 +92,7 @@ async def signup(
             api_key=api_key,  # Gap #11: Auto-generated key
             access_token=access_token,
             refresh_token=refresh_token,
+            redirect=redirect_url,
         )
 
     except ValueError as e:
@@ -118,16 +122,44 @@ async def login(
     auth_service = AuthService(db)
 
     try:
-        access_token, refresh_token = await auth_service.login(
+        access_token, refresh_token, user = await auth_service.login(
             email=data.email,
             password=data.password,
             remember_me=data.remember_me,  # Gap #8
         )
 
+        # Get user's workspace
+        member_repo = MemberRepository(db)
+        memberships = await member_repo.get_user_workspaces(user.id)
+        workspace = memberships[0][1] if memberships else None
+
+        if not workspace:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="User has no workspace",
+            )
+
+        # Check onboarding status and determine redirect
+        from app.services.onboarding_service import OnboardingService
+
+        onboarding_service = OnboardingService(db)
+        onboarding_status = await onboarding_service.get_onboarding_status(workspace.id)
+
+        # Determine redirect URL based on onboarding completion
+        redirect_url = data.redirect  # Use requested redirect if provided
+        if not redirect_url:
+            # Default redirect based on onboarding status
+            redirect_url = "/dashboard" if onboarding_status["is_complete"] else "/onboarding/connect"
+
         return LoginResponse(
             access_token=access_token,
             refresh_token=refresh_token,
-            redirect=data.redirect,  # Gap #12: Return redirect URL
+            redirect=redirect_url,
+            user_id=user.id,
+            email=user.email,
+            name=user.name,
+            workspace_id=workspace.id,
+            workspace_name=workspace.name,
         )
 
     except (InvalidCredentialsException, AccountLockedException) as e:

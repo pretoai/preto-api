@@ -103,8 +103,8 @@ class LogService:
         FROM llm_requests
         WHERE {where_clause}
         """
-        count_result = ch_client.execute(count_query, params)
-        total_count = count_result[0][0] if count_result else 0
+        count_result = ch_client.query(count_query, parameters=params)
+        total_count = count_result.first_row[0] if count_result.row_count > 0 else 0
 
         # Get logs
         query = f"""
@@ -132,11 +132,11 @@ class LogService:
         params["limit"] = limit
         params["offset"] = offset
 
-        result = ch_client.execute(query, params)
+        result = ch_client.query(query, parameters=params)
 
         # Format results with privacy enforcement
         logs = []
-        for row in result:
+        for row in result.result_rows:
             (
                 request_id,
                 timestamp,
@@ -220,18 +220,18 @@ class LogService:
           AND request_id = %(request_id)s
         LIMIT 1
         """
-        result = ch_client.execute(
+        result = ch_client.query(
             query,
-            {
+            parameters={
                 "workspace_id": workspace.id,
                 "request_id": request_id,
             },
         )
 
-        if not result:
+        if result.row_count == 0:
             return None
 
-        row = result[0]
+        row = result.first_row
         (
             request_id,
             timestamp,

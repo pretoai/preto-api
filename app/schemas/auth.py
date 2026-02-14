@@ -29,6 +29,7 @@ class SignupResponse(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
+    redirect: str | None = None  # Redirect URL based on onboarding status
 
     class Config:
         """Pydantic config."""
@@ -49,12 +50,22 @@ class LoginRequest(BaseModel):
 
 
 class LoginResponse(BaseModel):
-    """Login response."""
+    """Login response with user data."""
 
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
     redirect: str | None = None  # Gap #12: Return redirect URL if provided
+    user_id: int
+    email: str
+    name: str
+    workspace_id: int
+    workspace_name: str
+
+    class Config:
+        """Pydantic config."""
+
+        from_attributes = True
 
 
 # Refresh Token

@@ -32,10 +32,7 @@ def get_default_date_range() -> tuple[date, date]:
 @router.get("/", response_model=DashboardResponse)
 async def get_dashboard(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     start_date: date | None = Query(None, description="Start date (default: 30 days ago)"),
     end_date: date | None = Query(None, description="End date (default: today)"),
 ) -> DashboardResponse:
@@ -50,7 +47,6 @@ async def get_dashboard(
 
     Cached for performance (KPIs: 5min, others: 10min).
     """
-    workspace, _ = workspace_data
 
     # Use default dates if not provided
     if not start_date or not end_date:
@@ -75,10 +71,7 @@ async def get_dashboard(
 @router.get("/kpis", response_model=DashboardKPIs)
 async def get_kpis(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
 ) -> DashboardKPIs:
@@ -87,7 +80,6 @@ async def get_kpis(
 
     Cached for 5 minutes.
     """
-    workspace, _ = workspace_data
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -101,10 +93,7 @@ async def get_kpis(
 @router.get("/cost-trend", response_model=list[CostTrendPoint])
 async def get_cost_trend(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
 ) -> list[CostTrendPoint]:
@@ -113,7 +102,6 @@ async def get_cost_trend(
 
     Cached for 10 minutes.
     """
-    workspace, _ = workspace_data
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -127,10 +115,7 @@ async def get_cost_trend(
 @router.get("/cost-by-model", response_model=list[ModelCostBreakdown])
 async def get_cost_by_model(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
 ) -> list[ModelCostBreakdown]:
@@ -139,7 +124,6 @@ async def get_cost_by_model(
 
     Cached for 10 minutes.
     """
-    workspace, _ = workspace_data
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -153,17 +137,13 @@ async def get_cost_by_model(
 @router.get("/recent-activity", response_model=list[RecentActivity])
 async def get_recent_activity(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
 ) -> list[RecentActivity]:
     """
     Get recent activity (last 10 requests).
 
     Cached for 1 minute.
     """
-    workspace, _ = workspace_data
 
     dashboard_service = DashboardService()
     data = await dashboard_service.get_recent_activity(workspace.id)
@@ -174,17 +154,13 @@ async def get_recent_activity(
 @router.post("/invalidate-cache")
 async def invalidate_cache(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
 ) -> dict[str, str]:
     """
     Invalidate dashboard cache (for debugging/testing).
 
     Requires authentication.
     """
-    workspace, _ = workspace_data
 
     dashboard_service = DashboardService()
     await dashboard_service.invalidate_cache(workspace.id)

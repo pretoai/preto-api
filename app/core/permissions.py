@@ -28,6 +28,12 @@ def require_permission(permission: str) -> Callable:
             # Extract current_member from kwargs
             current_member = kwargs.get("current_member")
 
+            # Debug
+            print(f"🔍 Permission check for {func.__name__}")
+            print(f"   current_member: {current_member}")
+            print(f"   kwargs keys: {list(kwargs.keys())}")
+            print(f"   all kwargs: {kwargs}")
+
             if not current_member:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -36,7 +42,13 @@ def require_permission(permission: str) -> Callable:
 
             # Check permission
             role = WorkspaceRole(current_member.role)
-            if not has_permission(role, permission):
+            has_perm = has_permission(role, permission)
+
+            print(f"   role: {role.value}")
+            print(f"   permission required: {permission}")
+            print(f"   has_permission: {has_perm}")
+
+            if not has_perm:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=f"Permission denied: {permission} requires {role.value} role or higher",

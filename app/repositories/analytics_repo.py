@@ -101,7 +101,7 @@ class AnalyticsRepository:
     ) -> float:
         """Get average latency in ms for date range."""
         query = """
-        SELECT avg(latency_ms) as avg_latency
+        SELECT if(isNaN(avg(latency_ms)), 0.0, avg(latency_ms)) as avg_latency
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
           AND date >= {start_date:Date}
@@ -340,7 +340,7 @@ class AnalyticsRepository:
             toHour(timestamp) as hour,
             count() as request_count,
             sum(total_cost_cents) as cost_cents,
-            avg(latency_ms) as avg_latency
+            if(isNaN(avg(latency_ms)), 0.0, avg(latency_ms)) as avg_latency
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
           AND date >= {start_date:Date}

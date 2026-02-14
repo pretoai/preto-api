@@ -3,10 +3,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_current_workspace, get_db
+from app.api.deps import get_current_user, get_current_workspace, get_current_member, get_db
 from app.core.permissions import require_permission
 from app.models.user import User
 from app.models.workspace import Workspace
+from app.models.workspace_member import WorkspaceMember
 from app.schemas.keys import (
     PretoKeyCreate,
     PretoKeyCreateResponse,
@@ -35,6 +36,7 @@ router = APIRouter(prefix="/keys", tags=["keys"])
 async def create_preto_key(
     request: PretoKeyCreate,
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> PretoKeyCreateResponse:
@@ -74,6 +76,7 @@ async def create_preto_key(
 @require_permission("keys:read")
 async def get_preto_keys(
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> list[PretoKeyResponse]:
     """Get all Preto API keys."""
@@ -105,6 +108,7 @@ async def get_preto_keys(
 async def delete_preto_key(
     key_id: int,
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Delete Preto API key."""
@@ -131,6 +135,7 @@ async def delete_preto_key(
 async def create_provider_key(
     request: ProviderKeyCreate,
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ProviderKeyResponse:
@@ -163,6 +168,7 @@ async def create_provider_key(
 async def get_provider_keys(
     provider: str | None = None,
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> list[ProviderKeyResponse]:
     """Get all provider API keys."""
@@ -196,6 +202,7 @@ async def get_provider_keys(
 async def get_provider_key_decrypted(
     key_id: int,
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> ProviderKeyWithDecryptedResponse:
     """Get provider key with decrypted value (admin only)."""
@@ -219,6 +226,7 @@ async def update_provider_key(
     key_id: int,
     request: ProviderKeyUpdate,
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> ProviderKeyResponse:
     """Update provider API key."""
@@ -247,6 +255,7 @@ async def update_provider_key(
 async def delete_provider_key(
     key_id: int,
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Delete provider API key."""

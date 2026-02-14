@@ -27,6 +27,8 @@ def get_clickhouse_client() -> Client:
             password=settings.clickhouse_password,
             database=settings.clickhouse_database,
             secure=settings.clickhouse_secure,
+            connect_timeout=3,
+            send_receive_timeout=5,
         )
     return _client
 

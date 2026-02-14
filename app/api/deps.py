@@ -131,7 +131,7 @@ async def get_current_workspace(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     x_workspace_id: Annotated[str | None, Header(alias="X-Workspace-Id")] = None,
-) -> tuple[Workspace, WorkspaceMember]:
+) -> Workspace:
     """
     Get current workspace with X-Workspace-Id header support (Gap #14).
 
@@ -145,7 +145,7 @@ async def get_current_workspace(
         x_workspace_id: Optional workspace ID from header (Gap #14)
 
     Returns:
-        Tuple of (workspace, member)
+        Workspace
 
     Raises:
         HTTPException: If workspace not found or user not a member
@@ -185,7 +185,63 @@ async def get_current_workspace(
             )
 
     workspace, member = row
-    return workspace, member
+    return workspace
+
+
+async def get_current_member(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    x_workspace_id: Annotated[str | None, Header(alias="X-Workspace-Id")] = None,
+) -> WorkspaceMember:
+    """
+    Get current workspace member.
+
+    Args:
+        current_user: Current authenticated user
+        db: Database session
+        x_workspace_id: Optional workspace ID from header
+
+    Returns:
+        WorkspaceMember
+
+    Raises:
+        HTTPException: If not a member of workspace
+    """
+    # Build query to get workspace membership
+    query = (
+        select(WorkspaceMember)
+        .join(Workspace, Workspace.id == WorkspaceMember.workspace_id)
+        .where(WorkspaceMember.user_id == current_user.id)
+    )
+
+    # If X-Workspace-Id header provided, use it
+    if x_workspace_id:
+        try:
+            workspace_id = int(x_workspace_id)
+            query = query.where(Workspace.id == workspace_id)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid X-Workspace-Id header",
+            )
+
+    # Execute query
+    result = await db.execute(query)
+    member = result.scalar_one_or_none()
+
+    if member is None:
+        if x_workspace_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Not a member of workspace {x_workspace_id}",
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No workspace found. Please create a workspace first.",
+            )
+
+    return member
 
 
 async def get_optional_current_user(

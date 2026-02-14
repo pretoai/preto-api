@@ -1,4 +1,4 @@
-.PHONY: help install dev worker beat migrate migrate-new migrate-down test test-unit test-integration coverage lint format typecheck check-all docker-build docker-push clean seed
+.PHONY: help install dev worker beat migrate migrate-new migrate-down fix-sequences test test-unit test-integration coverage lint format typecheck check-all docker-build docker-push clean seed
 
 help:
 	@echo "Preto API - Available Commands"
@@ -16,6 +16,7 @@ help:
 	@echo "  make migrate         Run database migrations"
 	@echo "  make migrate-new     Create new migration (MSG='description')"
 	@echo "  make migrate-down    Rollback last migration"
+	@echo "  make fix-sequences   Fix all database sequences (auto-increment IDs)"
 	@echo ""
 	@echo "Testing:"
 	@echo "  make test            Run all tests"
@@ -63,6 +64,10 @@ migrate-new:
 migrate-down:
 	@echo "Rolling back last migration..."
 	uv run alembic downgrade -1
+
+fix-sequences:
+	@echo "Fixing database sequences..."
+	uv run python scripts/fix_sequences.py
 
 test:
 	@echo "Running all tests..."

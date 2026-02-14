@@ -57,16 +57,16 @@ class AlertEngine:
           AND timestamp >= %(start_date)s
           AND timestamp < %(end_date)s
         """
-        result = ch_client.execute(
+        result = ch_client.query(
             query,
-            {
+            parameters={
                 "workspace_id": workspace_id,
                 "start_date": start_date,
                 "end_date": now,
             },
         )
 
-        total_cost_cents = result[0][0] if result and result[0][0] else 0
+        total_cost_cents = result.first_row[0] if result.row_count > 0 and result.first_row[0] else 0
         percentage = (total_cost_cents / budget_cents * 100) if budget_cents > 0 else 0
 
         # Trigger if over budget
@@ -131,7 +131,7 @@ class AlertEngine:
           AND timestamp >= %(start_date)s
           AND timestamp < %(end_date)s
         """
-        result = ch_client.execute(
+        result = ch_client.query(
             query,
             {
                 "workspace_id": workspace_id,
@@ -141,7 +141,7 @@ class AlertEngine:
             },
         )
 
-        total_cost_cents = result[0][0] if result and result[0][0] else 0
+        total_cost_cents = result.first_row[0] if result.row_count > 0 and result.first_row[0] else 0
         percentage = (total_cost_cents / budget_cents * 100) if budget_cents > 0 else 0
 
         # Trigger if over budget
@@ -202,16 +202,16 @@ class AlertEngine:
             GROUP BY hour
         )
         """
-        avg_result = ch_client.execute(
+        avg_result = ch_client.query(
             avg_query,
-            {
+            parameters={
                 "workspace_id": workspace_id,
                 "lookback_start": lookback_start,
                 "current_hour": current_hour_start,
             },
         )
 
-        avg_cost_cents = avg_result[0][0] if avg_result and avg_result[0][0] else 0
+        avg_cost_cents = avg_result.first_row[0] if avg_result.row_count > 0 and avg_result.first_row[0] else 0
 
         # Query current hour cost
         current_query = """
@@ -221,9 +221,9 @@ class AlertEngine:
           AND timestamp >= %(current_hour)s
           AND timestamp < %(now)s
         """
-        current_result = ch_client.execute(
+        current_result = ch_client.query(
             current_query,
-            {
+            parameters={
                 "workspace_id": workspace_id,
                 "current_hour": current_hour_start,
                 "now": now,
@@ -231,7 +231,7 @@ class AlertEngine:
         )
 
         current_cost_cents = (
-            current_result[0][0] if current_result and current_result[0][0] else 0
+            current_result.first_row[0] if current_result.row_count > 0 and current_result.first_row[0] else 0
         )
 
         if avg_cost_cents > 0:
@@ -290,17 +290,17 @@ class AlertEngine:
           AND timestamp >= %(start)s
           AND timestamp < %(end)s
         """
-        result = ch_client.execute(
+        result = ch_client.query(
             query,
-            {
+            parameters={
                 "workspace_id": workspace_id,
                 "start": yesterday_start,
                 "end": yesterday_end,
             },
         )
 
-        if result and result[0]:
-            total_requests, total_cost, models_used, unique_users = result[0]
+        if result.row_count > 0 and result.first_row:
+            total_requests, total_cost, models_used, unique_users = result.first_row
             total_requests = total_requests or 0
             total_cost = total_cost or 0
             models_used = models_used or 0
@@ -356,17 +356,17 @@ class AlertEngine:
           AND timestamp >= %(start)s
           AND timestamp < %(end)s
         """
-        result = ch_client.execute(
+        result = ch_client.query(
             query,
-            {
+            parameters={
                 "workspace_id": workspace_id,
                 "start": lookback_start,
                 "end": now,
             },
         )
 
-        if result and result[0]:
-            total_requests, error_requests = result[0]
+        if result.row_count > 0 and result.first_row:
+            total_requests, error_requests = result.first_row
             total_requests = total_requests or 0
             error_requests = error_requests or 0
 

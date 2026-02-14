@@ -4,6 +4,7 @@ import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter
+from sqlalchemy import text
 
 from app.core.clickhouse import get_clickhouse_client
 from app.core.database import get_db_context
@@ -28,7 +29,7 @@ async def health_check() -> HealthResponse:
     try:
         start = time.time()
         async with get_db_context() as db:
-            await db.execute("SELECT 1")
+            await db.execute(text("SELECT 1"))
         latency = (time.time() - start) * 1000
         services["postgresql"] = ServiceStatus(status="healthy", latency_ms=latency)
     except Exception as e:

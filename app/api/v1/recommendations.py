@@ -30,10 +30,7 @@ router = APIRouter(prefix="/recommendations", tags=["recommendations"])
 @router.get("/", response_model=list[RecommendationResponse])
 async def get_recommendations(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status: str | None = Query(None, description="Filter by status"),
 ) -> list[RecommendationResponse]:
@@ -44,8 +41,6 @@ async def get_recommendations(
 
     Returns recommendations sorted by estimated savings (highest first).
     """
-    workspace, _ = workspace_data
-
     recommendation_service = RecommendationService(db)
     recommendations = await recommendation_service.get_recommendations(
         workspace.id,
@@ -58,10 +53,7 @@ async def get_recommendations(
 @router.get("/summary", response_model=RecommendationSummary)
 async def get_recommendation_summary(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> RecommendationSummary:
     """
@@ -69,8 +61,6 @@ async def get_recommendation_summary(
 
     Returns counts by status and total savings (estimated + actual).
     """
-    workspace, _ = workspace_data
-
     recommendation_service = RecommendationService(db)
 
     # Get all recommendations
@@ -103,10 +93,7 @@ async def get_recommendation_summary(
 async def generate_recommendations(
     data: GenerateRecommendationsRequest,
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> GenerateRecommendationsResponse:
     """
@@ -124,8 +111,6 @@ async def generate_recommendations(
 
     Requires: recommendation:update permission (MEMBER role or higher)
     """
-    workspace, _ = workspace_data
-
     recommendation_service = RecommendationService(db)
 
     # Generate recommendations
@@ -145,10 +130,7 @@ async def generate_recommendations(
 async def implement_recommendation(
     recommendation_id: int,
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ImplementRecommendationResponse:
     """
@@ -183,10 +165,7 @@ async def dismiss_recommendation(
     recommendation_id: int,
     data: DismissRecommendationRequest,
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> DismissRecommendationResponse:
     """
@@ -221,10 +200,7 @@ async def update_savings(
     recommendation_id: int,
     data: UpdateSavingsRequest,
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> UpdateSavingsResponse:
     """

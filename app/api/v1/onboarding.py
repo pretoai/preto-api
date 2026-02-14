@@ -3,9 +3,10 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_workspace, get_db
+from app.api.deps import get_current_member, get_current_workspace, get_db
 from app.core.permissions import require_permission
 from app.models.workspace import Workspace
+from app.models.workspace_member import WorkspaceMember
 from app.schemas.onboarding import (
     FirstRequestResponse,
     OnboardingStatusResponse,
@@ -25,6 +26,7 @@ router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 @require_permission("workspace:read")
 async def get_onboarding_status(
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> OnboardingStatusResponse:
     """
@@ -47,6 +49,7 @@ async def get_onboarding_status(
 @require_permission("workspace:read")
 async def check_first_request(
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> FirstRequestResponse:
     """
@@ -68,6 +71,7 @@ async def check_first_request(
 @require_permission("workspace:read")
 async def get_quick_start_guide(
     workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> QuickStartGuideResponse:
     """Get quick start guide with code examples."""

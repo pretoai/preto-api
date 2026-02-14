@@ -3,9 +3,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_workspace, get_db
+from app.api.deps import get_current_member, get_current_workspace, get_db
 from app.core.permissions import require_permission
 from app.models.workspace import Workspace
+from app.models.workspace_member import WorkspaceMember
 from app.schemas.logs import (
     RequestLogDetailResponse,
     RequestLogExportRequest,
@@ -37,6 +38,7 @@ async def get_request_logs(
     min_cost_cents: int | None = None,
     max_cost_cents: int | None = None,
     status_code: int | None = None,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> RequestLogListResponse:
@@ -111,6 +113,7 @@ async def get_request_logs(
 @require_permission("logs:read")
 async def get_request_log_detail(
     request_id: str,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> RequestLogDetailResponse:
@@ -144,6 +147,7 @@ async def get_request_log_detail(
 @require_permission("logs:read")
 async def export_request_logs(
     request: RequestLogExportRequest,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> Response:

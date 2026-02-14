@@ -32,10 +32,7 @@ def get_default_date_range() -> tuple[date, date]:
 @router.get("/by-model", response_model=UsageByModelResponse)
 async def get_usage_by_model(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     start_date: date | None = Query(None, description="Start date"),
     end_date: date | None = Query(None, description="End date"),
 ) -> UsageByModelResponse:
@@ -48,7 +45,7 @@ async def get_usage_by_model(
 
     Cached for 10 minutes.
     """
-    workspace, _ = workspace_data
+    
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -62,10 +59,7 @@ async def get_usage_by_model(
 @router.get("/by-feature", response_model=UsageByFeatureResponse)
 async def get_usage_by_feature(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
 ) -> UsageByFeatureResponse:
@@ -76,7 +70,7 @@ async def get_usage_by_feature(
 
     Cached for 10 minutes.
     """
-    workspace, _ = workspace_data
+    
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -90,10 +84,7 @@ async def get_usage_by_feature(
 @router.get("/by-user", response_model=UsageByUserResponse)
 async def get_usage_by_user(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
 ) -> UsageByUserResponse:
@@ -104,7 +95,7 @@ async def get_usage_by_user(
 
     Cached for 10 minutes.
     """
-    workspace, _ = workspace_data
+    
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -118,10 +109,7 @@ async def get_usage_by_user(
 @router.get("/by-day", response_model=UsageByDayResponse)
 async def get_usage_by_day(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
 ) -> UsageByDayResponse:
@@ -132,7 +120,7 @@ async def get_usage_by_day(
 
     Cached for 10 minutes.
     """
-    workspace, _ = workspace_data
+    
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -146,10 +134,7 @@ async def get_usage_by_day(
 @router.get("/by-hour", response_model=UsageByHourResponse)
 async def get_usage_by_hour(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
 ) -> UsageByHourResponse:
@@ -164,7 +149,7 @@ async def get_usage_by_hour(
 
     Cached for 10 minutes.
     """
-    workspace, _ = workspace_data
+    
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -178,10 +163,7 @@ async def get_usage_by_hour(
 @router.get("/export", response_class=PlainTextResponse)
 async def export_usage(
     current_user: Annotated[User, Depends(get_current_user)],
-    workspace_data: Annotated[
-        tuple[Workspace, WorkspaceMember],
-        Depends(get_current_workspace),
-    ],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
     format: str = Query(default="csv", pattern="^(csv)$"),
     view: str = Query(
         default="by-model",
@@ -202,7 +184,7 @@ async def export_usage(
 
     Returns CSV file for download.
     """
-    workspace, _ = workspace_data
+    
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
