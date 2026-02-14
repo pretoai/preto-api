@@ -38,12 +38,12 @@ class TeamService:
             {
                 "id": member.id,
                 "user_id": member.user_id,
-                "email": member.user.email,
-                "name": member.user.name,
+                "email": user.email,
+                "name": user.name,
                 "role": member.role,
                 "joined_at": member.created_at.isoformat(),
             }
-            for member in members
+            for member, user in members
         ]
 
     async def update_member_role(
