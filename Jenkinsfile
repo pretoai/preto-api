@@ -18,7 +18,6 @@ pipeline {
 
   stages {
     stage('Lint & Typecheck') {
-      when { branch 'main' }
       steps {
         sh '''
           export PATH=$PATH:/var/lib/jenkins/.local/bin
@@ -30,7 +29,6 @@ pipeline {
     }
 
     stage('Test') {
-      when { branch 'main' }
       steps {
         sh '''
           export PATH=$PATH:/var/lib/jenkins/.local/bin
@@ -70,7 +68,6 @@ pipeline {
     }
 
     stage('Build & Push ECR') {
-      when { branch 'main' }
       steps {
         sh '''
           aws ecr get-login-password --region $AWS_REGION | \
@@ -86,7 +83,6 @@ pipeline {
     }
 
     stage('Deploy ECS') {
-      when { branch 'main' }
       steps {
         sh '''
           for SERVICE in preto-prod-api preto-prod-worker preto-prod-beat; do
