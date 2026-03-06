@@ -24,7 +24,7 @@ pipeline {
           cd preto-api 2>/dev/null || true
           uv sync
           uvx ruff check . || echo "Lint warnings (non-blocking)"
-          uvx --with mypy mypy app --ignore-missing-imports || echo "Type check warnings (non-blocking)"
+          uv run --with mypy mypy app --ignore-missing-imports || echo "Type check warnings (non-blocking)"
         '''
       }
     }
@@ -50,12 +50,14 @@ pipeline {
           sleep 5
 
           cd preto-api 2>/dev/null || true
-          DATABASE_URL="postgresql+asyncpg://preto:preto@localhost:5433/preto_test" \
-          REDIS_URL="redis://localhost:6380/0" \
-          uv run alembic upgrade head
 
-          DATABASE_URL="postgresql+asyncpg://preto:preto@localhost:5433/preto_test" \
-          REDIS_URL="redis://localhost:6380/0" \
+          export DATABASE_URL="postgresql+asyncpg://preto:preto@localhost:5433/preto_test"
+          export REDIS_URL="redis://localhost:6380/0"
+          export SECRET_KEY="test-secret-key-for-ci-only-32ch"
+          export JWT_SECRET_KEY="test-jwt-secret-key-for-ci-32ch"
+          export AES_ENCRYPTION_KEY="test-aes-encryption-key-32chars!"
+
+          uv run alembic upgrade head
           uv run pytest tests/ -v --tb=short -x
         '''
       }
