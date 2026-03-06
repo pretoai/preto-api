@@ -80,6 +80,8 @@ class RecommendationEngine:
         - Potential savings from smaller context model
         """
         # Query for models with high max tokens but low usage
+        # Matches large-context expensive models across OpenAI, Anthropic, LLaMA, and Mistral.
+        # Uses startsWith() to handle versioned model IDs (e.g. claude-sonnet-4-5-20250929).
         query = """
         SELECT
             model,
@@ -90,7 +92,28 @@ class RecommendationEngine:
         WHERE workspace_id = {workspace_id:UInt32}
           AND date >= {start_date:Date}
           AND date <= {end_date:Date}
-          AND model IN ('gpt-4-turbo', 'claude-3-opus', 'claude-3-sonnet')
+          AND (
+              -- OpenAI
+              startsWith(model, 'gpt-4-turbo')
+              OR startsWith(model, 'gpt-4o')
+              OR startsWith(model, 'gpt-4')
+              -- Anthropic (legacy + current)
+              OR startsWith(model, 'claude-3-opus')
+              OR startsWith(model, 'claude-3-sonnet')
+              OR startsWith(model, 'claude-opus-4')
+              OR startsWith(model, 'claude-sonnet-4-5')
+              -- Meta LLaMA (large context variants)
+              OR startsWith(model, 'llama-3.1-405b')
+              OR startsWith(model, 'llama-3.1-70b')
+              OR startsWith(model, 'llama-3.3-70b')
+              OR startsWith(model, 'llama-3.2-90b')
+              OR startsWith(model, 'meta-llama-3.1-405b')
+              OR startsWith(model, 'meta-llama-3.1-70b')
+              OR startsWith(model, 'meta-llama-3.3-70b')
+              -- Mistral (large context variants)
+              OR startsWith(model, 'mistral-large')
+              OR startsWith(model, 'mixtral-8x22b')
+          )
         GROUP BY model
         HAVING avg_tokens_used < 2000  -- Less than 2K tokens avg (context underutilized)
           AND request_count > 100  -- Significant volume
@@ -154,7 +177,7 @@ class RecommendationEngine:
         - Average completion tokens (indicator of task complexity)
         - Cost comparison with cheaper alternatives
         """
-        # Query for expensive models with low completion tokens
+        # Uses startsWith() to handle versioned model IDs (e.g. claude-sonnet-4-5-20250929).
         query = """
         SELECT
             model,
@@ -165,7 +188,29 @@ class RecommendationEngine:
         WHERE workspace_id = {workspace_id:UInt32}
           AND date >= {start_date:Date}
           AND date <= {end_date:Date}
-          AND model IN ('gpt-4', 'gpt-4-turbo', 'claude-3-opus')
+          AND (
+              -- OpenAI
+              startsWith(model, 'gpt-4o')
+              OR startsWith(model, 'gpt-4-turbo')
+              OR startsWith(model, 'gpt-4')
+              -- Anthropic (legacy + current)
+              OR startsWith(model, 'claude-3-opus')
+              OR startsWith(model, 'claude-3-sonnet')
+              OR startsWith(model, 'claude-opus-4')
+              OR startsWith(model, 'claude-sonnet-4-5')
+              -- Meta LLaMA (expensive tiers)
+              OR startsWith(model, 'llama-3.1-405b')
+              OR startsWith(model, 'llama-3.1-70b')
+              OR startsWith(model, 'llama-3.3-70b')
+              OR startsWith(model, 'llama-3.2-90b')
+              OR startsWith(model, 'meta-llama-3.1-405b')
+              OR startsWith(model, 'meta-llama-3.1-70b')
+              OR startsWith(model, 'meta-llama-3.3-70b')
+              -- Mistral (expensive tiers)
+              OR startsWith(model, 'mistral-large')
+              OR startsWith(model, 'mixtral-8x22b')
+              OR startsWith(model, 'mixtral-8x7b')
+          )
         GROUP BY model
         HAVING avg_completion_tokens < 200  -- Short outputs (simple tasks)
           AND request_count > 50
@@ -182,12 +227,45 @@ class RecommendationEngine:
 
         recommendations = []
 
-        # Model downgrade suggestions
+        # Prefix-keyed downgrade map — matched via startsWith so versioned IDs resolve correctly.
+        # Format: "model_prefix": ("suggested_model", savings_pct)
         downgrade_map = {
-            "gpt-4": ("gpt-3.5-turbo", 85),  # 85% savings
-            "gpt-4-turbo": ("gpt-3.5-turbo", 70),  # 70% savings
-            "claude-3-opus": ("claude-3-sonnet", 80),  # 80% savings
+            # OpenAI
+            "gpt-4o-mini": ("gpt-4o-mini", 0),       # already the mini tier, skip
+            "gpt-4o": ("gpt-4o-mini", 75),
+            "gpt-4-turbo": ("gpt-4o-mini", 70),
+            "gpt-4": ("gpt-4o-mini", 75),
+            # Anthropic legacy
+            "claude-3-opus": ("claude-3-sonnet", 80),
+            "claude-3-sonnet": ("claude-3-haiku", 75),
+            # Anthropic current (4.x family)
+            "claude-opus-4": ("claude-sonnet-4-5", 80),
+            "claude-sonnet-4-5": ("claude-haiku-4-5", 73),
+            # Meta LLaMA — prefer smaller model in same generation
+            "llama-3.1-405b": ("llama-3.1-70b", 70),
+            "meta-llama-3.1-405b": ("meta-llama-3.1-70b", 70),
+            "llama-3.1-70b": ("llama-3.1-8b", 60),
+            "meta-llama-3.1-70b": ("meta-llama-3.1-8b", 60),
+            "llama-3.3-70b": ("llama-3.1-8b", 55),
+            "meta-llama-3.3-70b": ("meta-llama-3.1-8b", 55),
+            "llama-3.2-90b": ("llama-3.2-11b", 60),
+            # Mistral
+            "mistral-large": ("mistral-small", 75),
+            "mixtral-8x22b": ("mixtral-8x7b", 60),
+            "mixtral-8x7b": ("mistral-7b", 50),
         }
+
+        def find_downgrade(model_name: str) -> tuple[str, int] | None:
+            """Prefix-match model_name against downgrade_map keys (longest prefix wins)."""
+            matches = [k for k in downgrade_map if model_name.startswith(k)]
+            if not matches:
+                return None
+            best = max(matches, key=len)
+            suggested, pct = downgrade_map[best]
+            # Skip entries that are already the cheap tier (savings = 0)
+            if pct == 0:
+                return None
+            return suggested, pct
 
         for row in result.result_rows:
             model = row[0]
@@ -195,8 +273,9 @@ class RecommendationEngine:
             avg_completion = row[2]
             total_cost = row[3]
 
-            if model in downgrade_map:
-                suggested_model, savings_pct = downgrade_map[model]
+            match = find_downgrade(model)
+            if match:
+                suggested_model, savings_pct = match
                 estimated_savings_monthly = int(total_cost * (savings_pct / 100))
 
                 recommendations.append({
