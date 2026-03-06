@@ -22,9 +22,9 @@ pipeline {
         sh '''
           export PATH=$PATH:/var/lib/jenkins/.local/bin
           cd preto-api 2>/dev/null || true
-          uv sync --dev
-          uv run ruff check .
-          uv run mypy app --ignore-missing-imports
+          uv sync
+          uvx ruff check .
+          uvx --with mypy mypy app --ignore-missing-imports
         '''
       }
     }
