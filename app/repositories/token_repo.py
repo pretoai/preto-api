@@ -1,6 +1,6 @@
 """Refresh token repository for data access."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,7 +44,7 @@ class TokenRepository:
 
     async def update_last_used(self, token: RefreshToken) -> RefreshToken:
         """Update last used timestamp."""
-        token.last_used_at = datetime.now(timezone.utc)
+        token.last_used_at = datetime.now(UTC)
 
         await self.db.flush()
         await self.db.refresh(token)
@@ -69,7 +69,7 @@ class TokenRepository:
         """Delete expired refresh tokens."""
         result = await self.db.execute(
             delete(RefreshToken).where(
-                RefreshToken.expires_at < datetime.now(timezone.utc)
+                RefreshToken.expires_at < datetime.now(UTC)
             )
         )
         await self.db.flush()

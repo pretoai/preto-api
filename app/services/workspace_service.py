@@ -1,10 +1,9 @@
 """Workspace service with deletion and 72h grace period (Gap #2 CRITICAL)."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.workspace import Workspace
 from app.repositories.member_repo import MemberRepository
 from app.repositories.workspace_repo import WorkspaceRepository
 
@@ -210,7 +209,7 @@ class WorkspaceService:
             raise ValueError("Workspace deletion already scheduled")
 
         # Schedule deletion for 72 hours from now
-        deletion_time = datetime.now(timezone.utc) + timedelta(hours=72)
+        deletion_time = datetime.now(UTC) + timedelta(hours=72)
 
         workspace = await self.workspace_repo.update(
             workspace,
@@ -257,7 +256,7 @@ class WorkspaceService:
             raise ValueError("No deletion scheduled for this workspace")
 
         # Check if grace period has expired
-        if workspace.deletion_scheduled_at <= datetime.now(timezone.utc):
+        if workspace.deletion_scheduled_at <= datetime.now(UTC):
             raise ValueError(
                 "Grace period has expired. Workspace deletion cannot be cancelled."
             )
@@ -306,7 +305,7 @@ class WorkspaceService:
         if not workspace.deletion_scheduled_at:
             raise ValueError("No deletion scheduled for this workspace")
 
-        if workspace.deletion_scheduled_at > datetime.now(timezone.utc):
+        if workspace.deletion_scheduled_at > datetime.now(UTC):
             raise ValueError("Grace period has not expired yet")
 
         # Delete from ClickHouse (all request logs and metrics)

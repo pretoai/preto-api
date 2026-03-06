@@ -1,6 +1,6 @@
 """Alert engine for evaluating alert rules (5 types)."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,7 +39,7 @@ class AlertEngine:
         period = threshold_config.get("period", "monthly")
 
         # Calculate date range
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if period == "daily":
             start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
         elif period == "weekly":
@@ -112,7 +112,7 @@ class AlertEngine:
         period = threshold_config.get("period", "monthly")
 
         # Calculate date range
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if period == "daily":
             start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
         elif period == "weekly":
@@ -185,7 +185,7 @@ class AlertEngine:
         threshold_percentage = threshold_config.get("threshold_percentage", 50)
         lookback_days = threshold_config.get("lookback_days", 7)
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         lookback_start = now - timedelta(days=lookback_days)
         current_hour_start = now.replace(minute=0, second=0, microsecond=0)
 
@@ -272,7 +272,7 @@ class AlertEngine:
         Returns:
             Alert event data with daily summary
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         yesterday = now - timedelta(days=1)
         yesterday_start = yesterday.replace(hour=0, minute=0, second=0, microsecond=0)
         yesterday_end = yesterday_start + timedelta(days=1)
@@ -342,7 +342,7 @@ class AlertEngine:
         threshold_percentage = threshold_config.get("threshold_percentage", 5.0)
         lookback_minutes = threshold_config.get("lookback_minutes", 60)
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         lookback_start = now - timedelta(minutes=lookback_minutes)
 
         # Query ClickHouse for error rate

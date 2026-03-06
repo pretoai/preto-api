@@ -1,6 +1,6 @@
 """Unit tests for notification service (Gap #4 CRITICAL)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -45,7 +45,7 @@ class TestNotificationService:
                 title="Budget exceeded",
                 message="Your budget has been exceeded",
                 acknowledged=False,
-                created_at=datetime.now(timezone.utc),
+                created_at=datetime.now(UTC),
             ),
             MagicMock(
                 id=2,
@@ -54,7 +54,7 @@ class TestNotificationService:
                 title="Daily summary",
                 message="Your daily summary",
                 acknowledged=True,
-                created_at=datetime.now(timezone.utc),
+                created_at=datetime.now(UTC),
             ),
         ]
 
@@ -84,7 +84,7 @@ class TestNotificationService:
         acknowledged_event = MagicMock(
             id=1,
             acknowledged=True,
-            acknowledged_at=datetime.now(timezone.utc),
+            acknowledged_at=datetime.now(UTC),
         )
 
         mock_alert_repo.get_event_by_id = AsyncMock(return_value=mock_event)

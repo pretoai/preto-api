@@ -1,6 +1,6 @@
 """Recommendation repository for data access."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -80,7 +80,7 @@ class RecommendationRepository:
     ) -> Recommendation:
         """Mark recommendation as implemented."""
         recommendation.status = RecommendationStatus.IMPLEMENTED.value
-        recommendation.implemented_at = datetime.now(timezone.utc)
+        recommendation.implemented_at = datetime.now(UTC)
         recommendation.implemented_by_user_id = user_id
 
         await self.db.flush()
@@ -95,7 +95,7 @@ class RecommendationRepository:
     ) -> Recommendation:
         """Mark recommendation as dismissed."""
         recommendation.status = RecommendationStatus.DISMISSED.value
-        recommendation.dismissed_at = datetime.now(timezone.utc)
+        recommendation.dismissed_at = datetime.now(UTC)
         recommendation.dismissed_by_user_id = user_id
         recommendation.dismissal_reason = reason
 
@@ -110,7 +110,7 @@ class RecommendationRepository:
     ) -> Recommendation:
         """Update actual savings for implemented recommendation."""
         recommendation.actual_savings_cents_monthly = actual_savings_cents_monthly
-        recommendation.savings_calculated_at = datetime.now(timezone.utc)
+        recommendation.savings_calculated_at = datetime.now(UTC)
 
         await self.db.flush()
         await self.db.refresh(recommendation)

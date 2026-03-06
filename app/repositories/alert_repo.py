@@ -1,6 +1,6 @@
 """Alert repository for data access."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -122,7 +122,7 @@ class AlertRepository:
     ) -> AlertEvent:
         """Acknowledge alert event (Gap #4)."""
         event.acknowledged = True
-        event.acknowledged_at = datetime.now(timezone.utc)
+        event.acknowledged_at = datetime.now(UTC)
         event.acknowledged_by_user_id = user_id
 
         await self.db.flush()

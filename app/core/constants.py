@@ -1,10 +1,10 @@
 """Application constants and enums."""
 
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 
-class PlanTier(str, Enum):
+class PlanTier(StrEnum):
     """Subscription plan tiers."""
 
     FREE = "free"
@@ -12,7 +12,7 @@ class PlanTier(str, Enum):
     BUSINESS = "business"
 
 
-class WorkspaceRole(str, Enum):
+class WorkspaceRole(StrEnum):
     """Workspace member roles."""
 
     OWNER = "owner"
@@ -21,7 +21,7 @@ class WorkspaceRole(str, Enum):
     VIEWER = "viewer"
 
 
-class InviteStatus(str, Enum):
+class InviteStatus(StrEnum):
     """Invite statuses."""
 
     PENDING = "pending"
@@ -30,7 +30,7 @@ class InviteStatus(str, Enum):
     REVOKED = "revoked"
 
 
-class RecommendationType(str, Enum):
+class RecommendationType(StrEnum):
     """Recommendation types."""
 
     CONTEXT_OPTIMIZATION = "context_optimization"
@@ -40,7 +40,7 @@ class RecommendationType(str, Enum):
     BATCHING = "batching"
 
 
-class RecommendationStatus(str, Enum):
+class RecommendationStatus(StrEnum):
     """Recommendation statuses."""
 
     ACTIVE = "active"
@@ -49,7 +49,7 @@ class RecommendationStatus(str, Enum):
     EXPIRED = "expired"
 
 
-class AlertType(str, Enum):
+class AlertType(StrEnum):
     """Alert types."""
 
     BUDGET_THRESHOLD = "budget_threshold"
@@ -59,7 +59,7 @@ class AlertType(str, Enum):
     ERROR_RATE = "error_rate"
 
 
-class AlertChannel(str, Enum):
+class AlertChannel(StrEnum):
     """Alert notification channels."""
 
     EMAIL = "email"
@@ -67,7 +67,7 @@ class AlertChannel(str, Enum):
     WEBHOOK = "webhook"
 
 
-class AlertSeverity(str, Enum):
+class AlertSeverity(StrEnum):
     """Alert severity levels."""
 
     INFO = "info"
@@ -75,7 +75,7 @@ class AlertSeverity(str, Enum):
     CRITICAL = "critical"
 
 
-class ProviderKeyType(str, Enum):
+class ProviderKeyType(StrEnum):
     """Third-party provider API key types."""
 
     OPENAI = "openai"
@@ -85,7 +85,7 @@ class ProviderKeyType(str, Enum):
     CUSTOM = "custom"
 
 
-class DataExportFormat(str, Enum):
+class DataExportFormat(StrEnum):
     """Data export formats."""
 
     JSON = "json"

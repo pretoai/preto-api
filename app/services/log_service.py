@@ -1,6 +1,6 @@
 """Log service for request logs with privacy controls."""
 
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -269,7 +269,7 @@ class LogService:
             "completion_tokens": completion_tokens,
             "total_tokens": total_tokens,
             "total_cost_cents": total_cost_cents,
-            "status_code": status_code,
+            "status_code": status,
             "latency_ms": latency_ms,
             "metadata": metadata,
             "provider": provider,

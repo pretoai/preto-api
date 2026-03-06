@@ -43,7 +43,7 @@ def export_openapi_spec():
     except ImportError:
         print("⚠ PyYAML not installed, skipping YAML export")
 
-    print(f"\n📋 OpenAPI Spec Summary:")
+    print("\n📋 OpenAPI Spec Summary:")
     print(f"  Title: {openapi_schema['info']['title']}")
     print(f"  Version: {openapi_schema['info']['version']}")
     print(f"  Endpoints: {len(openapi_schema['paths'])}")

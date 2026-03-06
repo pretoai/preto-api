@@ -1,6 +1,6 @@
 """Analytics repository for ClickHouse queries."""
 
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from app.core.clickhouse import execute_query

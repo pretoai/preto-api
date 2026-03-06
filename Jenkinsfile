@@ -54,7 +54,7 @@ pipeline {
           export DATABASE_URL="postgresql+asyncpg://preto:preto@localhost:5433/preto_test"
           export REDIS_URL="redis://localhost:6380/0"
           export SECRET_KEY="test-secret-key-for-ci-only-32ch"
-          export JWT_SECRET_KEY="test-jwt-secret-key-for-ci-32ch"
+          export JWT_SECRET_KEY="test-jwt-secret-key-for-ci-32ch!"
           export AES_ENCRYPTION_KEY="test-aes-encryption-key-32chars!"
 
           uv run alembic upgrade head

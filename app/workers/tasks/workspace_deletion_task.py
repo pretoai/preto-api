@@ -1,7 +1,7 @@
 """Workspace deletion task with 72h grace period (Gap #2 CRITICAL)."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -42,7 +42,7 @@ async def _process_workspace_deletions() -> dict:
 
     async with engine.begin() as conn:
         # Get workspaces with expired grace periods
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         result = await conn.execute(
             select(Workspace).where(
                 Workspace.deletion_scheduled_at.isnot(None),
@@ -91,5 +91,5 @@ async def _process_workspace_deletions() -> dict:
     return {
         "workspaces_deleted": len(deleted_workspaces),
         "workspaces": deleted_workspaces,
-        "processed_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": datetime.now(UTC).isoformat(),
     }

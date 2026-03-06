@@ -1,11 +1,11 @@
 """Billing endpoints with Stripe integration."""
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from datetime import UTC
 from typing import Annotated
 
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_member, get_current_workspace, get_db
 from app.core.permissions import require_permission
@@ -35,18 +35,19 @@ async def get_billing(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     """Get billing information with usage stats."""
-    from app.repositories.member_repo import MemberRepository
+    from datetime import datetime
+
     from app.core.clickhouse import get_clickhouse_client
-    from datetime import datetime, timezone
 
     # Get plan limits
     from app.core.constants import PLAN_LIMITS, PlanTier
+    from app.repositories.member_repo import MemberRepository
 
     plan_tier = PlanTier(workspace.plan)
     plan_limits = PLAN_LIMITS.get(plan_tier, {})
 
     # Get current month usage from ClickHouse
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     ch_client = get_clickhouse_client()

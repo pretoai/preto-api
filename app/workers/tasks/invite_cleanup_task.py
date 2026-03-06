@@ -1,7 +1,7 @@
 """Invite cleanup task (nightly)."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -28,7 +28,7 @@ async def _cleanup_expired_invites() -> dict:
     engine = create_async_engine(settings.database_url)
 
     async with engine.begin() as conn:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         # Mark expired email invites
         result = await conn.execute(
@@ -72,5 +72,5 @@ async def _cleanup_expired_invites() -> dict:
         "email_invites_expired": email_invites_expired,
         "invite_links_expired": invite_links_expired,
         "invite_links_maxed": invite_links_maxed,
-        "processed_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": datetime.now(UTC).isoformat(),
     }

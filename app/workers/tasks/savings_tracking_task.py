@@ -1,7 +1,7 @@
 """Savings tracking task for implemented recommendations (nightly)."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -59,7 +59,7 @@ async def _track_recommendation_savings() -> dict:
                     """,
                     {
                         "savings": actual_savings,
-                        "now": datetime.now(timezone.utc),
+                        "now": datetime.now(UTC),
                         "rec_id": rec.id,
                     },
                 )
@@ -72,5 +72,5 @@ async def _track_recommendation_savings() -> dict:
 
     return {
         "recommendations_tracked": tracked_count,
-        "processed_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": datetime.now(UTC).isoformat(),
     }

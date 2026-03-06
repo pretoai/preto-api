@@ -1,11 +1,9 @@
 """Settings service with data export and prompt deletion queuing (Gaps #3, #5)."""
 
-import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.workspace import Workspace
 from app.repositories.workspace_repo import WorkspaceRepository
 
 
@@ -160,12 +158,12 @@ class SettingsService:
         # 4. Send email with download link
         # 5. Link expires after 7 days
 
-        export_id = f"export_{workspace_id}_{int(datetime.now(timezone.utc).timestamp())}"
+        export_id = f"export_{workspace_id}_{int(datetime.now(UTC).timestamp())}"
 
         return {
             "export_id": export_id,
             "status": "queued",
             "message": "Your data export has been queued. You will receive an email with a download link within 1 hour.",
             "requested_by": requested_by_user_id,
-            "requested_at": datetime.now(timezone.utc).isoformat(),
+            "requested_at": datetime.now(UTC).isoformat(),
         }

@@ -1,6 +1,6 @@
 """Notification endpoints for bell & badges (Gap #4 CRITICAL)."""
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_current_workspace, get_db

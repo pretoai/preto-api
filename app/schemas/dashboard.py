@@ -1,9 +1,7 @@
 """Dashboard request/response schemas."""
 
-from datetime import date
-from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class DashboardKPIs(BaseModel):

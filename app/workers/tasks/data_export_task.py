@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -55,7 +55,7 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
     engine = create_async_engine(settings.database_url)
     export_data = {
         "export_id": export_id,
-        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "exported_at": datetime.now(UTC).isoformat(),
         "workspace_id": workspace_id,
     }
 
@@ -224,5 +224,5 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
         "workspace_id": workspace_id,
         "export_size_bytes": export_size_bytes,
         "status": "completed",
-        "completed_at": datetime.now(timezone.utc).isoformat(),
+        "completed_at": datetime.now(UTC).isoformat(),
     }

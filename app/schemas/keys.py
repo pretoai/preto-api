@@ -2,7 +2,6 @@
 
 from pydantic import BaseModel, Field
 
-
 # Preto API Keys (Gap #11)
 
 

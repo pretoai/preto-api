@@ -1,6 +1,6 @@
 """FastAPI dependencies for authentication and authorization."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, status
@@ -70,7 +70,7 @@ async def get_current_user(
     if settings.email_verification_required and not user.email_verified:
         grace_period_hours = settings.email_verification_grace_period_hours
         hours_since_creation = (
-            datetime.now(timezone.utc) - user.created_at
+            datetime.now(UTC) - user.created_at
         ).total_seconds() / 3600
 
         if hours_since_creation > grace_period_hours:

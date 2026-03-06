@@ -1,6 +1,6 @@
 """Team service with shareable invite links (Gap #9)."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -195,7 +195,7 @@ class TeamService:
 
         if existing_link:
             existing_link.is_active = False
-            existing_link.revoked_at = datetime.now(timezone.utc)
+            existing_link.revoked_at = datetime.now(UTC)
             existing_link.revoked_by_user_id = created_by_user_id
             await self.db.flush()
 
@@ -205,7 +205,7 @@ class TeamService:
         # Calculate expiration
         expires_at = None
         if expires_in_days:
-            expires_at = datetime.now(timezone.utc) + timedelta(days=expires_in_days)
+            expires_at = datetime.now(UTC) + timedelta(days=expires_in_days)
 
         # Create invite link
         invite_link = InviteLink(
@@ -307,7 +307,7 @@ class TeamService:
             raise ValueError("No active invite link found")
 
         invite_link.is_active = False
-        invite_link.revoked_at = datetime.now(timezone.utc)
+        invite_link.revoked_at = datetime.now(UTC)
         invite_link.revoked_by_user_id = revoked_by_user_id
 
         await self.db.flush()

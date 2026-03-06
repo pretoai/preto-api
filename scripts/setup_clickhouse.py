@@ -83,7 +83,7 @@ def setup_clickhouse_schema():
         except Exception as e:
             # Check if it's just "already exists" error
             if "already exists" in str(e).lower():
-                print(f"      (already exists, skipping)")
+                print("      (already exists, skipping)")
             else:
                 print(f"  ⚠️  Error: {e}")
 
@@ -94,7 +94,7 @@ def setup_clickhouse_schema():
     tables = [row[0] for row in result.result_rows]
 
     if tables:
-        print(f"\n📋 Tables in database:")
+        print("\n📋 Tables in database:")
         for table in tables:
             print(f"  - {table}")
     else:

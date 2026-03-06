@@ -7,7 +7,7 @@ Gaps addressed:
 - #11: Auto-generated API key on signup
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from slugify import slugify
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -153,7 +153,7 @@ class AuthService:
             raise InvalidCredentialsException()
 
         # Check if account is locked (Gap #7)
-        if user.locked_until and user.locked_until > datetime.now(timezone.utc):
+        if user.locked_until and user.locked_until > datetime.now(UTC):
             raise AccountLockedException(
                 locked_until=user.locked_until.isoformat()
             )
@@ -189,7 +189,7 @@ class AuthService:
         await self.token_repo.create(
             user_id=user.id,
             token=refresh_token_str,
-            expires_at=datetime.now(timezone.utc) + timedelta(days=expires_days),
+            expires_at=datetime.now(UTC) + timedelta(days=expires_days),
             remember_me=remember_me,  # Gap #8
         )
 
@@ -212,21 +212,21 @@ class AuthService:
         # Apply progressive lockout
         if user.failed_login_attempts >= settings.lockout_threshold_third:
             # 15+ attempts → 24 hours
-            locked_until = datetime.now(timezone.utc) + timedelta(
+            locked_until = datetime.now(UTC) + timedelta(
                 hours=settings.lockout_duration_third_hours
             )
             await self.user_repo.lock_account(user, locked_until)
 
         elif user.failed_login_attempts >= settings.lockout_threshold_second:
             # 10 attempts → 30 minutes
-            locked_until = datetime.now(timezone.utc) + timedelta(
+            locked_until = datetime.now(UTC) + timedelta(
                 minutes=settings.lockout_duration_second_minutes
             )
             await self.user_repo.lock_account(user, locked_until)
 
         elif user.failed_login_attempts >= settings.lockout_threshold_first:
             # 5 attempts → 5 minutes
-            locked_until = datetime.now(timezone.utc) + timedelta(
+            locked_until = datetime.now(UTC) + timedelta(
                 minutes=settings.lockout_duration_first_minutes
             )
             await self.user_repo.lock_account(user, locked_until)
@@ -252,7 +252,7 @@ class AuthService:
         if not token or token.is_revoked:
             raise ValueError("Invalid refresh token")
 
-        if token.expires_at < datetime.now(timezone.utc):
+        if token.expires_at < datetime.now(UTC):
             raise ValueError("Refresh token expired")
 
         # Update last used

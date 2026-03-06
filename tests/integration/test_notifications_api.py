@@ -1,12 +1,10 @@
 """Integration tests for notification endpoints (Gap #4 CRITICAL)."""
 
-from datetime import datetime, timezone
-from unittest.mock import AsyncMock, patch
+from datetime import UTC, datetime
+from unittest.mock import patch
 
 import pytest
 from httpx import AsyncClient
-
-from app.models.alert_event import AlertEvent
 
 
 @pytest.mark.asyncio
@@ -54,7 +52,7 @@ class TestNotificationsAPI:
                     "title": "Budget exceeded",
                     "message": "Your budget has been exceeded",
                     "acknowledged": False,
-                    "created_at": datetime.now(timezone.utc).isoformat(),
+                    "created_at": datetime.now(UTC).isoformat(),
                 },
                 {
                     "id": 2,
@@ -63,7 +61,7 @@ class TestNotificationsAPI:
                     "title": "Daily summary",
                     "message": "Your daily summary",
                     "acknowledged": True,
-                    "created_at": datetime.now(timezone.utc).isoformat(),
+                    "created_at": datetime.now(UTC).isoformat(),
                 },
             ]
             mock_count.return_value = 1
@@ -90,7 +88,7 @@ class TestNotificationsAPI:
         with patch(
             "app.services.notification_service.NotificationService.acknowledge_notification"
         ) as mock_ack:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             mock_ack.return_value = {
                 "id": 1,
                 "acknowledged": True,

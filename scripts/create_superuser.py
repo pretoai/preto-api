@@ -45,7 +45,7 @@ async def create_superuser(
             is_active=True,
         )
 
-        print(f"✅ Superuser created successfully!")
+        print("✅ Superuser created successfully!")
         print(f"   Email: {user.email}")
         print(f"   ID: {user.id}")
         print(f"   Name: {user.name}")

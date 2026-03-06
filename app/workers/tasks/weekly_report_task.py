@@ -1,7 +1,7 @@
 """Weekly report task (Monday 09:00 UTC)."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -39,7 +39,7 @@ async def _send_weekly_reports() -> dict:
     reports_sent = 0
 
     # Date range: last 7 days
-    end_date = datetime.now(timezone.utc)
+    end_date = datetime.now(UTC)
     start_date = end_date - timedelta(days=7)
 
     async with engine.begin() as conn:
@@ -89,5 +89,5 @@ async def _send_weekly_reports() -> dict:
         "reports_sent": reports_sent,
         "period_start": start_date.isoformat(),
         "period_end": end_date.isoformat(),
-        "sent_at": datetime.now(timezone.utc).isoformat(),
+        "sent_at": datetime.now(UTC).isoformat(),
     }

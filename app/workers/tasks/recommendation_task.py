@@ -1,7 +1,7 @@
 """Recommendation detection task (nightly)."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -46,7 +46,7 @@ async def _detect_recommendations() -> dict:
         workspaces = result.scalars().all()
 
         # Date range: last 7 days
-        end_date = datetime.now(timezone.utc)
+        end_date = datetime.now(UTC)
         start_date = end_date - timedelta(days=7)
 
         for workspace in workspaces:
@@ -77,5 +77,5 @@ async def _detect_recommendations() -> dict:
     return {
         "workspaces_processed": len(workspaces),
         "recommendations_created": recommendations_created,
-        "processed_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": datetime.now(UTC).isoformat(),
     }

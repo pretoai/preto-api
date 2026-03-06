@@ -1,7 +1,6 @@
 """SQLAlchemy base model and mixins."""
 
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, func
 from sqlalchemy.ext.declarative import declared_attr
@@ -52,7 +51,7 @@ class SoftDeleteMixin:
 
     def soft_delete(self) -> None:
         """Mark record as deleted."""
-        self.deleted_at = datetime.now(timezone.utc)
+        self.deleted_at = datetime.now(UTC)
 
     def restore(self) -> None:
         """Restore soft deleted record."""

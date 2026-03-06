@@ -3,10 +3,10 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.constants import RecommendationStatus, RecommendationType
+from app.core.constants import RecommendationStatus
 from app.models.base import Base, TimestampMixin
 
 

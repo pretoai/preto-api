@@ -1,6 +1,6 @@
 """Recommendation service for CRUD and status transitions."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,7 +56,7 @@ class RecommendationService:
             )
 
             # Set expiry (30 days from now)
-            rec_data["expires_at"] = datetime.now(timezone.utc) + timedelta(days=30)
+            rec_data["expires_at"] = datetime.now(UTC) + timedelta(days=30)
             rec_data["workspace_id"] = workspace_id
 
             recommendation = await self.recommendation_repo.create(**rec_data)

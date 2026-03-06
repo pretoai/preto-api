@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 from httpx import AsyncClient
 
-from app.core.constants import AlertChannel, PlanTier
+from app.core.constants import PlanTier
 from app.core.exceptions import PlanLimitExceededException
 
 

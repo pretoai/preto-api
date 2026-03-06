@@ -4,12 +4,10 @@ from datetime import date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_current_workspace, get_db
+from app.api.deps import get_current_user, get_current_workspace
 from app.models.user import User
 from app.models.workspace import Workspace
-from app.models.workspace_member import WorkspaceMember
 from app.schemas.dashboard import (
     CostTrendPoint,
     DashboardKPIs,

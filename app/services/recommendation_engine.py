@@ -9,7 +9,7 @@ Rules:
 5. Batching opportunities (sequential requests)
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from app.core.clickhouse import execute_query

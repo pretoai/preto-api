@@ -1,10 +1,9 @@
 """FastAPI application factory and configuration."""
 
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
 
 from app.api.middleware.auth import AuthMiddleware
 from app.api.middleware.cors import setup_cors

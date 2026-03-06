@@ -9,9 +9,7 @@ from app.api.deps import get_current_user, get_db
 from app.config import settings
 from app.core.exceptions import AccountLockedException, InvalidCredentialsException
 from app.models.user import User
-from app.models.workspace_member import WorkspaceMember
 from app.repositories.member_repo import MemberRepository
-from app.repositories.workspace_repo import WorkspaceRepository
 from app.schemas.auth import (
     LoginRequest,
     LoginResponse,

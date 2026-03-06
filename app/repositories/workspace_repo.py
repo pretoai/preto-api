@@ -4,7 +4,6 @@ from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
@@ -44,7 +43,7 @@ class WorkspaceRepository:
             select(Workspace)
             .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
             .where(WorkspaceMember.user_id == user_id)
-            .where(Workspace.is_active == True)
+            .where(Workspace.is_active.is_(True))
         )
         return list(result.scalars().all())
 

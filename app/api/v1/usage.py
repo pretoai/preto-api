@@ -9,7 +9,6 @@ from fastapi.responses import PlainTextResponse
 from app.api.deps import get_current_user, get_current_workspace
 from app.models.user import User
 from app.models.workspace import Workspace
-from app.models.workspace_member import WorkspaceMember
 from app.schemas.usage import (
     UsageByDayResponse,
     UsageByFeatureResponse,
@@ -45,7 +44,7 @@ async def get_usage_by_model(
 
     Cached for 10 minutes.
     """
-    
+
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -70,7 +69,7 @@ async def get_usage_by_feature(
 
     Cached for 10 minutes.
     """
-    
+
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -95,7 +94,7 @@ async def get_usage_by_user(
 
     Cached for 10 minutes.
     """
-    
+
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -120,7 +119,7 @@ async def get_usage_by_day(
 
     Cached for 10 minutes.
     """
-    
+
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -149,7 +148,7 @@ async def get_usage_by_hour(
 
     Cached for 10 minutes.
     """
-    
+
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()
@@ -184,7 +183,7 @@ async def export_usage(
 
     Returns CSV file for download.
     """
-    
+
 
     if not start_date or not end_date:
         start_date, end_date = get_default_date_range()

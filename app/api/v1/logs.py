@@ -10,7 +10,6 @@ from app.models.workspace_member import WorkspaceMember
 from app.schemas.logs import (
     RequestLogDetailResponse,
     RequestLogExportRequest,
-    RequestLogListRequest,
     RequestLogListResponse,
     RequestLogResponse,
 )

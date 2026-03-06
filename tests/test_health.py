@@ -27,7 +27,7 @@ def test_health_response_structure(client: TestClient) -> None:
     assert isinstance(services, dict)
 
     # Each service should have status
-    for service_name, service_data in services.items():
+    for _service_name, service_data in services.items():
         assert "status" in service_data
         assert service_data["status"] in ["healthy", "unhealthy"]
 

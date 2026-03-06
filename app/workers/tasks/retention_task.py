@@ -1,7 +1,7 @@
 """Data retention cleanup task (nightly)."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.config import settings
 from app.core.clickhouse import get_clickhouse_client
@@ -31,7 +31,7 @@ async def _cleanup_old_data() -> dict:
     # ClickHouse cleanup
     ch_client = get_clickhouse_client()
     retention_days = getattr(settings, "data_retention_days", 90)
-    cutoff_date = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    cutoff_date = datetime.now(UTC) - timedelta(days=retention_days)
 
     # Delete old request logs
     ch_client.execute(
@@ -44,7 +44,7 @@ async def _cleanup_old_data() -> dict:
 
     async with engine.begin() as conn:
         # Delete expired invites (older than 30 days)
-        invite_cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+        invite_cutoff = datetime.now(UTC) - timedelta(days=30)
         result = await conn.execute(
             """
             DELETE FROM invites
@@ -78,5 +78,5 @@ async def _cleanup_old_data() -> dict:
         "clickhouse_logs_cutoff": cutoff_date.isoformat(),
         "expired_invites_deleted": expired_invites_deleted,
         "old_alerts_deleted": old_alerts_deleted,
-        "processed_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": datetime.now(UTC).isoformat(),
     }

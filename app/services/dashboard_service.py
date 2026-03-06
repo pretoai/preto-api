@@ -1,6 +1,6 @@
 """Dashboard service with Redis caching."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from app.core.redis import delete_cache_pattern, get_cache, set_cache

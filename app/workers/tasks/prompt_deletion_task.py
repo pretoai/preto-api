@@ -1,7 +1,7 @@
 """Prompt deletion task for privacy compliance (Gap #3 CRITICAL)."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -83,5 +83,5 @@ async def _delete_disabled_prompts() -> dict:
     return {
         "workspaces_processed": len(workspaces),
         "deletions_executed": deleted_count,
-        "processed_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": datetime.now(UTC).isoformat(),
     }

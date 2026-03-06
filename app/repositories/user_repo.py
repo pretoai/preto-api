@@ -1,6 +1,6 @@
 """User repository for data access."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,7 +67,7 @@ class UserRepository:
     async def verify_email(self, user: User) -> User:
         """Mark user email as verified."""
         user.email_verified = True
-        user.email_verified_at = datetime.now(timezone.utc)
+        user.email_verified_at = datetime.now(UTC)
         user.verification_token = None
 
         await self.db.flush()
@@ -77,7 +77,7 @@ class UserRepository:
     async def increment_failed_login(self, user: User) -> User:
         """Increment failed login attempts."""
         user.failed_login_attempts += 1
-        user.last_failed_login = datetime.now(timezone.utc)
+        user.last_failed_login = datetime.now(UTC)
 
         await self.db.flush()
         await self.db.refresh(user)
@@ -103,7 +103,7 @@ class UserRepository:
 
     async def update_last_login(self, user: User) -> User:
         """Update last login timestamp."""
-        user.last_login_at = datetime.now(timezone.utc)
+        user.last_login_at = datetime.now(UTC)
 
         await self.db.flush()
         await self.db.refresh(user)

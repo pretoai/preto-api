@@ -1,6 +1,5 @@
 """Integration tests for request log endpoints with privacy enforcement."""
 
-from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest

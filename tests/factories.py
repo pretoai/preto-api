@@ -1,6 +1,5 @@
 """Factory Boy factories for test data generation."""
 
-import factory
 from faker import Faker
 
 fake = Faker()

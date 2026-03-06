@@ -1,7 +1,7 @@
 """Cost spike alert task (every hour)."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -72,5 +72,5 @@ async def _check_spike_alerts() -> dict:
     return {
         "rules_evaluated": len(rules),
         "alerts_fired": alerts_fired,
-        "evaluated_at": datetime.now(timezone.utc).isoformat(),
+        "evaluated_at": datetime.now(UTC).isoformat(),
     }

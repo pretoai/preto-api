@@ -1,7 +1,8 @@
 """RBAC (Role-Based Access Control) utilities."""
 
+from collections.abc import Callable
 from functools import wraps
-from typing import Any, Callable
+from typing import Any
 
 from fastapi import HTTPException, status
 

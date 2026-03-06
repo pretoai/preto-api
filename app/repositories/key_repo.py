@@ -1,6 +1,6 @@
 """API key repository for data access (Gap #11)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,7 +84,7 @@ class KeyRepository:
 
     async def update_last_used(self, key: PretoAPIKey) -> PretoAPIKey:
         """Update last used timestamp."""
-        key.last_used_at = datetime.now(timezone.utc)
+        key.last_used_at = datetime.now(UTC)
 
         await self.db.flush()
         await self.db.refresh(key)
@@ -97,7 +97,7 @@ class KeyRepository:
     ) -> PretoAPIKey:
         """Revoke API key."""
         key.is_active = False
-        key.revoked_at = datetime.now(timezone.utc)
+        key.revoked_at = datetime.now(UTC)
         key.revoked_by_user_id = revoked_by_user_id
 
         await self.db.flush()
