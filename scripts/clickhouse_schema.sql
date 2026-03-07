@@ -49,7 +49,7 @@ SETTINGS index_granularity = 8192;
 CREATE MATERIALIZED VIEW IF NOT EXISTS llm_metrics_hourly
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(date)
-ORDER BY (workspace_id, date, hour, provider, model, environment)
+ORDER BY (workspace_id, date, hour, provider, model)
 AS SELECT
     workspace_id,
     toDate(timestamp) as date,
@@ -57,6 +57,7 @@ AS SELECT
     provider,
     model,
     feature,
+    environment,
     count() as request_count,
     sum(prompt_tokens) as total_prompt_tokens,
     sum(completion_tokens) as total_completion_tokens,

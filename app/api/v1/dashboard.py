@@ -27,7 +27,7 @@ def get_default_date_range() -> tuple[date, date]:
     return start_date, end_date
 
 
-@router.get("/", response_model=DashboardResponse)
+@router.get("", response_model=DashboardResponse)
 async def get_dashboard(
     current_user: Annotated[User, Depends(get_current_user)],
     workspace: Annotated[Workspace, Depends(get_current_workspace)],
