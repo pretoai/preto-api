@@ -60,13 +60,13 @@ class LogService:
         # Build WHERE clause
         where_clauses = [
             "workspace_id = {workspace_id:UInt32}",
-            "timestamp >= {start_date:DateTime}",
-            "timestamp < {end_date:DateTime}",
+            "toDate(timestamp) >= {start_date:Date}",
+            "toDate(timestamp) <= {end_date:Date}",
         ]
         params = {
             "workspace_id": workspace.id,
-            "start_date": start_date,
-            "end_date": end_date,
+            "start_date": start_date.date() if hasattr(start_date, 'date') else start_date,
+            "end_date": end_date.date() if hasattr(end_date, 'date') else end_date,
         }
 
         if model:
