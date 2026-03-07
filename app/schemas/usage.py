@@ -93,6 +93,21 @@ class UsageByHourResponse(BaseModel):
     insights: list[str]  # Gap #13: Usage insights
 
 
+class EnvironmentBreakdown(BaseModel):
+    """Environment usage breakdown."""
+
+    environment: str
+    cost_cents: int
+    request_count: int
+    total_tokens: int
+
+
+class UsageByEnvironmentResponse(BaseModel):
+    """Usage by environment response."""
+
+    breakdown: list[EnvironmentBreakdown]
+
+
 class UsageExportParams(BaseModel):
     """Usage export parameters."""
 

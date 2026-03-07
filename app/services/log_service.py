@@ -25,6 +25,7 @@ class LogService:
         model: str | None = None,
         feature: str | None = None,
         end_user_id: str | None = None,
+        environment: str | None = None,
         search: str | None = None,
         min_cost_cents: int | None = None,
         max_cost_cents: int | None = None,
@@ -45,6 +46,7 @@ class LogService:
             model: Filter by model
             feature: Filter by feature
             end_user_id: Filter by end user
+            environment: Filter by environment
             search: Search in metadata
             min_cost_cents: Min cost filter
             max_cost_cents: Max cost filter
@@ -78,6 +80,10 @@ class LogService:
         if end_user_id:
             where_clauses.append("end_user_id = {end_user_id:String}")
             params["end_user_id"] = end_user_id
+
+        if environment:
+            where_clauses.append("environment = {environment:String}")
+            params["environment"] = environment
 
         if search:
             # Search in error_message since metadata column doesn't exist

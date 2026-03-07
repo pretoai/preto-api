@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS llm_requests (
     -- Request Details
     feature String,              -- X-Preto-Feature tag (e.g. "customer-chat")
     end_user_id String DEFAULT '', -- X-Preto-User-Id value
+    environment String DEFAULT '', -- X-Preto-Environment value (e.g. "production")
     prompt_tokens UInt32,
     completion_tokens UInt32,
     total_tokens UInt32,
@@ -48,7 +49,7 @@ SETTINGS index_granularity = 8192;
 CREATE MATERIALIZED VIEW IF NOT EXISTS llm_metrics_hourly
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(date)
-ORDER BY (workspace_id, date, hour, provider, model)
+ORDER BY (workspace_id, date, hour, provider, model, environment)
 AS SELECT
     workspace_id,
     toDate(timestamp) as date,
@@ -68,16 +69,20 @@ AS SELECT
     countIf(status >= 400) as error_count,
     countIf(is_streaming) as streaming_count
 FROM llm_requests
-GROUP BY workspace_id, date, hour, provider, model, feature;
+GROUP BY workspace_id, date, hour, provider, model, feature, environment;
 
 -- Migration: add end_user_id to existing tables (safe to re-run — IF NOT EXISTS)
 ALTER TABLE llm_requests ADD COLUMN IF NOT EXISTS end_user_id String DEFAULT '';
+
+-- Migration: add environment column (safe to re-run — IF NOT EXISTS)
+ALTER TABLE llm_requests ADD COLUMN IF NOT EXISTS environment String DEFAULT '';
 
 -- Indexes for common queries
 CREATE INDEX IF NOT EXISTS idx_workspace_date ON llm_requests (workspace_id, date) TYPE minmax GRANULARITY 4;
 CREATE INDEX IF NOT EXISTS idx_model ON llm_requests (model) TYPE bloom_filter GRANULARITY 4;
 CREATE INDEX IF NOT EXISTS idx_provider ON llm_requests (provider) TYPE bloom_filter GRANULARITY 4;
 CREATE INDEX IF NOT EXISTS idx_end_user ON llm_requests (end_user_id) TYPE bloom_filter GRANULARITY 4;
+CREATE INDEX IF NOT EXISTS idx_environment ON llm_requests (environment) TYPE bloom_filter GRANULARITY 4;
 
 -- Table for storing prompts/completions (only if logging enabled)
 CREATE TABLE IF NOT EXISTS llm_prompts (

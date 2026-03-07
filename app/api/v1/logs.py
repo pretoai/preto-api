@@ -33,6 +33,7 @@ async def get_request_logs(
     model: str | None = None,
     feature: str | None = None,
     end_user_id: str | None = None,
+    environment: str | None = None,
     search: str | None = None,
     min_cost_cents: int | None = None,
     max_cost_cents: int | None = None,
@@ -56,6 +57,7 @@ async def get_request_logs(
         model: Filter by model
         feature: Filter by feature
         end_user_id: Filter by end user
+        environment: Filter by environment
         search: Search in metadata
         min_cost_cents: Min cost filter
         max_cost_cents: Max cost filter
@@ -89,6 +91,7 @@ async def get_request_logs(
         model=model,
         feature=feature,
         end_user_id=end_user_id,
+        environment=environment,
         search=search,
         min_cost_cents=min_cost_cents,
         max_cost_cents=max_cost_cents,

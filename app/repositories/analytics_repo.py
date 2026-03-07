@@ -328,6 +328,47 @@ class AnalyticsRepository:
             for row in result.result_rows
         ]
 
+    async def get_usage_by_environment(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+    ) -> list[dict[str, Any]]:
+        """Get usage breakdown by environment."""
+        query = """
+        SELECT
+            environment,
+            sum(total_cost_cents) as cost_cents,
+            count() as request_count,
+            sum(total_tokens) as total_tokens
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+          AND environment != ''
+        GROUP BY environment
+        ORDER BY cost_cents DESC
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        return [
+            {
+                "environment": row[0],
+                "cost_cents": row[1],
+                "request_count": row[2],
+                "total_tokens": row[3],
+            }
+            for row in result.result_rows
+        ]
+
     async def get_usage_by_hour(
         self,
         workspace_id: int,

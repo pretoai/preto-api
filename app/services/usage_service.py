@@ -114,6 +114,34 @@ class UsageService:
 
         return result
 
+    async def get_usage_by_environment(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+    ) -> dict[str, Any]:
+        """Get usage breakdown by environment (production, staging, dev, etc.)."""
+        cache_key = f"usage:by_environment:{workspace_id}:{start_date}:{end_date}"
+
+        # Check cache
+        cached = await get_cache(cache_key)
+        if cached:
+            return cached
+
+        # Query data
+        data = await self.analytics_repo.get_usage_by_environment(
+            workspace_id,
+            start_date,
+            end_date,
+        )
+
+        result = {"breakdown": data}
+
+        # Cache for 10 minutes
+        await set_cache(cache_key, result, ttl=600)
+
+        return result
+
     async def get_usage_by_day(
         self,
         workspace_id: int,

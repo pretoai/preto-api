@@ -27,7 +27,7 @@ from app.services.recommendation_service import RecommendationService
 router = APIRouter(prefix="/recommendations", tags=["recommendations"])
 
 
-@router.get("/", response_model=list[RecommendationResponse])
+@router.get("", response_model=list[RecommendationResponse])
 async def get_recommendations(
     current_user: Annotated[User, Depends(get_current_user)],
     workspace: Annotated[Workspace, Depends(get_current_workspace)],

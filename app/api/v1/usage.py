@@ -11,6 +11,7 @@ from app.models.user import User
 from app.models.workspace import Workspace
 from app.schemas.usage import (
     UsageByDayResponse,
+    UsageByEnvironmentResponse,
     UsageByFeatureResponse,
     UsageByHourResponse,
     UsageByModelResponse,
@@ -103,6 +104,27 @@ async def get_usage_by_user(
     data = await usage_service.get_usage_by_user(workspace.id, start_date, end_date)
 
     return UsageByUserResponse(**data)
+
+
+@router.get("/by-environment", response_model=UsageByEnvironmentResponse)
+async def get_usage_by_environment(
+    current_user: Annotated[User, Depends(get_current_user)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    start_date: date | None = Query(None),
+    end_date: date | None = Query(None),
+) -> UsageByEnvironmentResponse:
+    """
+    Get usage breakdown by environment (production, staging, dev, etc.).
+
+    Cached for 10 minutes.
+    """
+    if not start_date or not end_date:
+        start_date, end_date = get_default_date_range()
+
+    usage_service = UsageService()
+    data = await usage_service.get_usage_by_environment(workspace.id, start_date, end_date)
+
+    return UsageByEnvironmentResponse(**data)
 
 
 @router.get("/by-day", response_model=UsageByDayResponse)
