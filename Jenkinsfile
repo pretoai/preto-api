@@ -22,7 +22,7 @@ pipeline {
         sh '''
           export PATH=$PATH:/var/lib/jenkins/.local/bin
           cd preto-api 2>/dev/null || true
-          uv sync
+          uv sync --extra dev
           uvx ruff check . || echo "Lint warnings (non-blocking)"
           uv run --with mypy mypy app --ignore-missing-imports || echo "Type check warnings (non-blocking)"
         '''
