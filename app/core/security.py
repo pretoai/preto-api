@@ -1,6 +1,7 @@
 """Security utilities: password hashing, JWT, AES-256 encryption, API key generation."""
 
 import base64
+import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -29,6 +30,17 @@ def get_fernet() -> Fernet:
             key = base64.urlsafe_b64encode(key[:32].ljust(32, b"0"))
         _fernet = Fernet(key)
     return _fernet
+
+
+# API Key Hashing (SHA-256 — must match preto-proxy's HashAPIKey function)
+
+
+def hash_api_key(api_key: str) -> str:
+    """Hash a Preto API key using SHA-256 hex digest.
+
+    Must stay in sync with preto-proxy internal/auth/crypto.go HashAPIKey().
+    """
+    return hashlib.sha256(api_key.encode()).hexdigest()
 
 
 # Password Hashing
@@ -202,8 +214,8 @@ def generate_api_key() -> tuple[str, str, str, str]:
     # Full key
     full_key = f"{prefix}_{random_part}"
 
-    # Hash for storage
-    key_hash = hash_password(full_key)
+    # Hash for storage — SHA-256 to match preto-proxy lookup
+    key_hash = hash_api_key(full_key)
 
     # Hint (last 4 chars)
     hint = random_part[-4:]
@@ -213,16 +225,16 @@ def generate_api_key() -> tuple[str, str, str, str]:
 
 def verify_api_key(plain_key: str, key_hash: str) -> bool:
     """
-    Verify API key against hash.
+    Verify API key against its SHA-256 hash.
 
     Args:
         plain_key: Plain text API key
-        key_hash: Hashed API key
+        key_hash: SHA-256 hex digest stored at key creation
 
     Returns:
         True if key matches
     """
-    return verify_password(plain_key, key_hash)
+    return hash_api_key(plain_key) == key_hash
 
 
 # Token Generation (generic)

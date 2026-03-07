@@ -6,18 +6,19 @@ CREATE TABLE IF NOT EXISTS llm_requests (
     -- Request Identification
     request_id String,
     workspace_id UInt32,
-    api_key_prefix String,
+    api_key_id UInt32 DEFAULT 0,   -- preto_api_keys.id (enables per-key analytics)
 
     -- Timestamps (partitioned by date for performance)
     timestamp DateTime64(3, 'UTC'),
     date Date DEFAULT toDate(timestamp),
 
     -- Model Information
-    provider String,  -- openai, anthropic, google, cohere
-    model String,     -- gpt-4, claude-3-opus, etc.
+    provider String,  -- openai, anthropic, nvidia
+    model String,     -- gpt-4o, claude-3-opus, etc.
 
     -- Request Details
-    feature String,   -- chat, completion, embedding, etc.
+    feature String,              -- X-Preto-Feature tag (e.g. "customer-chat")
+    end_user_id String DEFAULT '', -- X-Preto-User-Id value
     prompt_tokens UInt32,
     completion_tokens UInt32,
     total_tokens UInt32,
@@ -27,13 +28,12 @@ CREATE TABLE IF NOT EXISTS llm_requests (
     completion_cost_cents UInt32,
     total_cost_cents UInt32,
 
-    -- User Context
-    end_user_id String DEFAULT '',
-
     -- Response Metadata
-    status UInt16,        -- HTTP status code
-    latency_ms UInt32,    -- Response time
+    status UInt16,           -- HTTP status code
+    latency_ms UInt32,       -- Total response time (ms)
+    ttfb_ms UInt32 DEFAULT 0,-- Time to first byte, streaming only (ms)
     error_message String DEFAULT '',
+    is_streaming Bool DEFAULT false,
 
     -- Privacy (prompts/completions stored separately if enabled)
     prompt_hash String DEFAULT '',
@@ -64,9 +64,14 @@ AS SELECT
     sum(completion_cost_cents) as total_completion_cost_cents,
     sum(total_cost_cents) as total_cost_cents,
     avg(latency_ms) as avg_latency_ms,
-    countIf(status >= 400) as error_count
+    avgIf(ttfb_ms, is_streaming) as avg_ttfb_ms,
+    countIf(status >= 400) as error_count,
+    countIf(is_streaming) as streaming_count
 FROM llm_requests
 GROUP BY workspace_id, date, hour, provider, model, feature;
+
+-- Migration: add end_user_id to existing tables (safe to re-run — IF NOT EXISTS)
+ALTER TABLE llm_requests ADD COLUMN IF NOT EXISTS end_user_id String DEFAULT '';
 
 -- Indexes for common queries
 CREATE INDEX IF NOT EXISTS idx_workspace_date ON llm_requests (workspace_id, date) TYPE minmax GRANULARITY 4;
@@ -84,8 +89,9 @@ CREATE TABLE IF NOT EXISTS llm_prompts (
     prompt String,
     completion String,
 
-    -- TTL for automatic deletion based on retention policy
-    deleted_at DateTime64(3, 'UTC') DEFAULT NULL
+    -- TTL: rows where deleted_at is set to a real time are deleted after that time.
+    -- Default is far future (effectively never) — TTL requires non-nullable DateTime.
+    deleted_at DateTime('UTC') DEFAULT toDateTime('2999-12-31 00:00:00', 'UTC')
 
 ) ENGINE = MergeTree()
 PARTITION BY toYYYYMM(date)
