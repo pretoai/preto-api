@@ -1,19 +1,26 @@
 """Authentication API endpoints with all gaps addressed."""
 
+import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
 from app.config import settings
 from app.core.exceptions import AccountLockedException, InvalidCredentialsException
+from app.core.redis import delete_cache, get_cache, set_cache
+from app.core.security import create_access_token, create_refresh_token
 from app.models.user import User
 from app.repositories.member_repo import MemberRepository
+from app.repositories.token_repo import TokenRepository
 from app.schemas.auth import (
     LoginRequest,
     LoginResponse,
     LogoutRequest,
+    OAuthCallbackRequest,
+    OAuthCallbackResponse,
     RefreshTokenRequest,
     RefreshTokenResponse,
     ResendVerificationRequest,
@@ -25,6 +32,7 @@ from app.schemas.auth import (
 )
 from app.services.auth_service import AuthService
 from app.services.email_service import EmailService
+from app.services.oauth_service import OAuthService
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -290,39 +298,200 @@ async def get_current_user_profile(
     return UserProfile.model_validate(current_user)
 
 
-# OAuth endpoints (Google, GitHub) - Placeholders for now
-# Will be fully implemented when OAuth integration is set up
+# OAuth endpoints — Google and GitHub
 
 
 @router.get("/oauth/google")
-async def google_oauth_login() -> dict:
-    """Initiate Google OAuth login."""
-    # Placeholder - will redirect to Google OAuth
-    return {
-        "message": "Google OAuth not yet configured",
-        "redirect_url": settings.google_redirect_uri,
-    }
+async def google_oauth_login(
+    redirect: str = Query(..., description="Frontend callback URL"),
+) -> RedirectResponse:
+    """Initiate Google OAuth login — generates state token, redirects to Google."""
+    if not settings.google_client_id:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Google OAuth is not configured",
+        )
+
+    state = secrets.token_urlsafe(32)
+    redirect_uri = f"{redirect}?provider=google"
+
+    await set_cache(
+        f"oauth_state:{state}",
+        {"provider": "google", "redirect_uri": redirect_uri},
+        ttl=600,
+    )
+
+    auth_url = OAuthService.get_google_auth_url(redirect_uri=redirect_uri, state=state)
+    return RedirectResponse(url=auth_url)
 
 
-@router.get("/oauth/google/callback")
-async def google_oauth_callback() -> dict:
-    """Handle Google OAuth callback."""
-    # Placeholder - will handle OAuth callback
-    return {"message": "Google OAuth callback - not yet implemented"}
+@router.post("/oauth/google/callback", response_model=OAuthCallbackResponse)
+async def google_oauth_callback(
+    data: OAuthCallbackRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> OAuthCallbackResponse:
+    """Handle Google OAuth callback — validates state, exchanges code, returns JWT tokens."""
+    state_data = await get_cache(f"oauth_state:{data.state}")
+    if not state_data or state_data.get("provider") != "google":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired OAuth state",
+        )
+    await delete_cache(f"oauth_state:{data.state}")
+
+    redirect_uri = state_data["redirect_uri"]
+
+    try:
+        user_info = await OAuthService.exchange_google_code(
+            code=data.code,
+            redirect_uri=redirect_uri,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Failed to exchange Google code: {exc}",
+        ) from exc
+
+    if not user_info.get("email"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Google account has no email address",
+        )
+
+    oauth_service = OAuthService(db)
+    user, workspace = await oauth_service.find_or_create_oauth_user(
+        email=user_info["email"],
+        name=user_info.get("name") or user_info["email"].split("@")[0],
+        provider="google",
+        provider_id=user_info["sub"],
+        avatar_url=user_info.get("picture"),
+    )
+
+    access_token = create_access_token({"sub": str(user.id)})
+    refresh_token_str = create_refresh_token({"sub": str(user.id)})
+
+    from datetime import UTC, datetime, timedelta
+
+    token_repo = TokenRepository(db)
+    await token_repo.create(
+        user_id=user.id,
+        token=refresh_token_str,
+        expires_at=datetime.now(UTC)
+        + timedelta(days=settings.jwt_refresh_token_expire_days_short),
+    )
+    await db.commit()
+
+    from app.services.onboarding_service import OnboardingService
+
+    onboarding_service = OnboardingService(db)
+    onboarding_status = await onboarding_service.get_onboarding_status(workspace.id)
+    redirect_url = "/dashboard" if onboarding_status["is_complete"] else "/onboarding/connect"
+
+    return OAuthCallbackResponse(
+        access_token=access_token,
+        refresh_token=refresh_token_str,
+        user_id=user.id,
+        email=user.email,
+        name=user.name,
+        workspace_id=workspace.id,
+        workspace_name=workspace.name,
+        redirect=redirect_url,
+    )
 
 
 @router.get("/oauth/github")
-async def github_oauth_login() -> dict:
-    """Initiate GitHub OAuth login."""
-    # Placeholder - will redirect to GitHub OAuth
-    return {
-        "message": "GitHub OAuth not yet configured",
-        "redirect_url": settings.github_redirect_uri,
-    }
+async def github_oauth_login(
+    redirect: str = Query(..., description="Frontend callback URL"),
+) -> RedirectResponse:
+    """Initiate GitHub OAuth login — generates state token, redirects to GitHub."""
+    if not settings.github_client_id:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="GitHub OAuth is not configured",
+        )
+
+    state = secrets.token_urlsafe(32)
+    redirect_uri = f"{redirect}?provider=github"
+
+    await set_cache(
+        f"oauth_state:{state}",
+        {"provider": "github", "redirect_uri": redirect_uri},
+        ttl=600,
+    )
+
+    auth_url = OAuthService.get_github_auth_url(redirect_uri=redirect_uri, state=state)
+    return RedirectResponse(url=auth_url)
 
 
-@router.get("/oauth/github/callback")
-async def github_oauth_callback() -> dict:
-    """Handle GitHub OAuth callback."""
-    # Placeholder - will handle OAuth callback
-    return {"message": "GitHub OAuth callback - not yet implemented"}
+@router.post("/oauth/github/callback", response_model=OAuthCallbackResponse)
+async def github_oauth_callback(
+    data: OAuthCallbackRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> OAuthCallbackResponse:
+    """Handle GitHub OAuth callback — validates state, exchanges code, returns JWT tokens."""
+    state_data = await get_cache(f"oauth_state:{data.state}")
+    if not state_data or state_data.get("provider") != "github":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired OAuth state",
+        )
+    await delete_cache(f"oauth_state:{data.state}")
+
+    redirect_uri = state_data["redirect_uri"]
+
+    try:
+        user_info = await OAuthService.exchange_github_code(
+            code=data.code,
+            redirect_uri=redirect_uri,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Failed to exchange GitHub code: {exc}",
+        ) from exc
+
+    if not user_info.get("email"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="GitHub account has no verified email address. Please add a public email to your GitHub profile.",
+        )
+
+    oauth_service = OAuthService(db)
+    user, workspace = await oauth_service.find_or_create_oauth_user(
+        email=user_info["email"],
+        name=user_info.get("name") or user_info["email"].split("@")[0],
+        provider="github",
+        provider_id=user_info["sub"],
+        avatar_url=user_info.get("picture"),
+    )
+
+    access_token = create_access_token({"sub": str(user.id)})
+    refresh_token_str = create_refresh_token({"sub": str(user.id)})
+
+    from datetime import UTC, datetime, timedelta
+
+    token_repo = TokenRepository(db)
+    await token_repo.create(
+        user_id=user.id,
+        token=refresh_token_str,
+        expires_at=datetime.now(UTC)
+        + timedelta(days=settings.jwt_refresh_token_expire_days_short),
+    )
+    await db.commit()
+
+    from app.services.onboarding_service import OnboardingService
+
+    onboarding_service = OnboardingService(db)
+    onboarding_status = await onboarding_service.get_onboarding_status(workspace.id)
+    redirect_url = "/dashboard" if onboarding_status["is_complete"] else "/onboarding/connect"
+
+    return OAuthCallbackResponse(
+        access_token=access_token,
+        refresh_token=refresh_token_str,
+        user_id=user.id,
+        email=user.email,
+        name=user.name,
+        workspace_id=workspace.id,
+        workspace_name=workspace.name,
+        redirect=redirect_url,
+    )

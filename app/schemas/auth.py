@@ -124,8 +124,15 @@ class PasswordResetConfirmRequest(BaseModel):
 # OAuth
 
 
+class OAuthCallbackRequest(BaseModel):
+    """OAuth callback request with code and state."""
+
+    code: str
+    state: str
+
+
 class OAuthCallbackResponse(BaseModel):
-    """OAuth callback response."""
+    """OAuth callback response — flat shape matching LoginResponse."""
 
     access_token: str
     refresh_token: str
@@ -133,6 +140,9 @@ class OAuthCallbackResponse(BaseModel):
     user_id: int
     email: str
     name: str
+    workspace_id: int
+    workspace_name: str
+    redirect: str | None = None
 
 
 # User Profile
