@@ -98,7 +98,7 @@ class LogService:
             where_clauses.append("total_cost_cents <= {max_cost:UInt32}")
             params["max_cost"] = max_cost_cents
 
-        if status_code is not None:
+        if status_code is not None and status_code != 0:
             where_clauses.append("status = {status_code:UInt16}")
             params["status_code"] = status_code
 
