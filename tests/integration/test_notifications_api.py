@@ -129,15 +129,15 @@ class TestNotificationsAPI:
 
     async def test_notifications_require_permissions(
         self,
-        client: AsyncClient,
+        unauthenticated_client: AsyncClient,
     ):
         """Test notifications endpoints require authentication."""
-        # Without auth headers
-        response = await client.get("/api/v1/notifications/unread-count")
+        # Without auth — HTTPBearer returns 403 when no Authorization header
+        response = await unauthenticated_client.get("/api/v1/notifications/unread-count")
         assert response.status_code == 401
 
-        response = await client.get("/api/v1/notifications/recent")
+        response = await unauthenticated_client.get("/api/v1/notifications/recent")
         assert response.status_code == 401
 
-        response = await client.post("/api/v1/notifications/1/acknowledge")
+        response = await unauthenticated_client.post("/api/v1/notifications/1/acknowledge")
         assert response.status_code == 401

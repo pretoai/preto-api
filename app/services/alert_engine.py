@@ -147,7 +147,7 @@ class AlertEngine:
         # Trigger if over budget
         if total_cost_cents >= budget_cents:
             return {
-                "type": AlertType.MODEL_BUDGET.value,
+                "type": AlertType.MODEL_BUDGET_THRESHOLD.value,
                 "severity": AlertSeverity.CRITICAL.value
                 if percentage >= 100
                 else AlertSeverity.WARNING.value,
@@ -418,7 +418,7 @@ class AlertEngine:
                 workspace_id,
                 rule.threshold_config,
             )
-        elif rule.type == AlertType.MODEL_BUDGET.value:
+        elif rule.type == AlertType.MODEL_BUDGET_THRESHOLD.value:
             return await self.evaluate_model_budget_alert(
                 workspace_id,
                 rule.threshold_config,

@@ -1,6 +1,6 @@
 """Unit tests for alert engine."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -27,7 +27,8 @@ class TestBudgetThresholdAlert:
     async def test_budget_exceeded(self, alert_engine, mock_clickhouse_client):
         """Test alert triggers when budget exceeded."""
         # Mock ClickHouse result: $150 spent with $100 budget
-        mock_clickhouse_client.execute.return_value = [[15000]]  # 15000 cents
+        mock_clickhouse_client.query.return_value.row_count = 1
+        mock_clickhouse_client.query.return_value.first_row = [15000]  # 15000 cents
 
         threshold_config = {
             "budget_cents": 10000,
@@ -49,7 +50,8 @@ class TestBudgetThresholdAlert:
     async def test_budget_not_exceeded(self, alert_engine, mock_clickhouse_client):
         """Test no alert when budget not exceeded."""
         # Mock ClickHouse result: $50 spent with $100 budget
-        mock_clickhouse_client.execute.return_value = [[5000]]
+        mock_clickhouse_client.query.return_value.row_count = 1
+        mock_clickhouse_client.query.return_value.first_row = [5000]
 
         threshold_config = {
             "budget_cents": 10000,
@@ -70,7 +72,8 @@ class TestModelBudgetAlert:
     async def test_model_budget_exceeded(self, alert_engine, mock_clickhouse_client):
         """Test model budget alert triggers (Gap #10)."""
         # Mock ClickHouse result: $60 spent on gpt-4 with $50 budget
-        mock_clickhouse_client.execute.return_value = [[6000]]
+        mock_clickhouse_client.query.return_value.row_count = 1
+        mock_clickhouse_client.query.return_value.first_row = [6000]
 
         threshold_config = {
             "model": "gpt-4",
@@ -84,7 +87,7 @@ class TestModelBudgetAlert:
         )
 
         assert result is not None
-        assert result["type"] == AlertType.MODEL_BUDGET.value
+        assert result["type"] == AlertType.MODEL_BUDGET_THRESHOLD.value
         assert result["event_data"]["model"] == "gpt-4"
         assert result["event_data"]["budget_cents"] == 5000
         assert result["event_data"]["actual_cost_cents"] == 6000
@@ -97,10 +100,13 @@ class TestCostSpikeAlert:
     async def test_cost_spike_detected(self, alert_engine, mock_clickhouse_client):
         """Test alert triggers on cost spike."""
         # Mock average cost: $10/hour, current cost: $20/hour (100% spike)
-        mock_clickhouse_client.execute.side_effect = [
-            [[1000]],  # Average hourly cost
-            [[2000]],  # Current hour cost
-        ]
+        avg_result = MagicMock()
+        avg_result.row_count = 1
+        avg_result.first_row = [1000]
+        current_result = MagicMock()
+        current_result.row_count = 1
+        current_result.first_row = [2000]
+        mock_clickhouse_client.query.side_effect = [avg_result, current_result]
 
         threshold_config = {
             "threshold_percentage": 50,
@@ -120,10 +126,13 @@ class TestCostSpikeAlert:
     async def test_no_spike_detected(self, alert_engine, mock_clickhouse_client):
         """Test no alert when no spike."""
         # Mock average cost: $10/hour, current cost: $12/hour (20% spike)
-        mock_clickhouse_client.execute.side_effect = [
-            [[1000]],  # Average
-            [[1200]],  # Current
-        ]
+        avg_result = MagicMock()
+        avg_result.row_count = 1
+        avg_result.first_row = [1000]
+        current_result = MagicMock()
+        current_result.row_count = 1
+        current_result.first_row = [1200]
+        mock_clickhouse_client.query.side_effect = [avg_result, current_result]
 
         threshold_config = {
             "threshold_percentage": 50,
@@ -143,10 +152,9 @@ class TestDailySummaryAlert:
 
     async def test_daily_summary_generated(self, alert_engine, mock_clickhouse_client):
         """Test daily summary alert generation."""
-        # Mock yesterday's stats
-        mock_clickhouse_client.execute.return_value = [
-            [1000, 5000, 3, 10]  # 1000 requests, $50, 3 models, 10 users
-        ]
+        # Mock yesterday's stats: 1000 requests, $50, 3 models, 10 users
+        mock_clickhouse_client.query.return_value.row_count = 1
+        mock_clickhouse_client.query.return_value.first_row = [1000, 5000, 3, 10]
 
         threshold_config = {"send_time": "09:00"}
 
@@ -170,7 +178,8 @@ class TestErrorRateAlert:
     async def test_error_rate_exceeded(self, alert_engine, mock_clickhouse_client):
         """Test alert triggers when error rate high."""
         # Mock: 10 errors out of 100 requests (10% error rate)
-        mock_clickhouse_client.execute.return_value = [[100, 10]]
+        mock_clickhouse_client.query.return_value.row_count = 1
+        mock_clickhouse_client.query.return_value.first_row = [100, 10]
 
         threshold_config = {
             "threshold_percentage": 5.0,
@@ -192,7 +201,8 @@ class TestErrorRateAlert:
     async def test_error_rate_not_exceeded(self, alert_engine, mock_clickhouse_client):
         """Test no alert when error rate acceptable."""
         # Mock: 2 errors out of 100 requests (2% error rate)
-        mock_clickhouse_client.execute.return_value = [[100, 2]]
+        mock_clickhouse_client.query.return_value.row_count = 1
+        mock_clickhouse_client.query.return_value.first_row = [100, 2]
 
         threshold_config = {
             "threshold_percentage": 5.0,

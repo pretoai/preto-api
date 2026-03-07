@@ -3,10 +3,11 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_current_workspace, get_db
+from app.api.deps import get_current_member, get_current_user, get_current_workspace, get_db
 from app.core.permissions import require_permission
 from app.models.user import User
 from app.models.workspace import Workspace
+from app.models.workspace_member import WorkspaceMember
 from app.schemas.notifications import (
     NotificationAcknowledgeAllResponse,
     NotificationAcknowledgeResponse,
@@ -26,6 +27,7 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 )
 @require_permission("notifications:read")
 async def get_unread_count(
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> NotificationBadgeResponse:
@@ -49,6 +51,7 @@ async def get_unread_count(
 @require_permission("notifications:read")
 async def get_recent_notifications(
     limit: int = 5,
+    current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> NotificationListResponse:
@@ -84,6 +87,7 @@ async def get_recent_notifications(
 @require_permission("notifications:write")
 async def acknowledge_notification(
     notification_id: int,
+    current_member: WorkspaceMember = Depends(get_current_member),
     current_user: User = Depends(get_current_user),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
@@ -111,6 +115,7 @@ async def acknowledge_notification(
 )
 @require_permission("notifications:write")
 async def acknowledge_all_notifications(
+    current_member: WorkspaceMember = Depends(get_current_member),
     current_user: User = Depends(get_current_user),
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),

@@ -1,6 +1,6 @@
 """Integration tests for alert endpoints with plan tier enforcement (Gap #15)."""
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
@@ -39,9 +39,11 @@ class TestAlertsAPI:
                 "id": 1,
                 "name": "Budget Alert",
                 "type": "budget_threshold",
+                "description": None,
                 "channels": ["email"],
                 "threshold_config": payload["threshold_config"],
                 "is_active": True,
+                "cooldown_minutes": 60,
                 "created_at": "2024-01-15T10:00:00Z",
             }
 
@@ -119,9 +121,11 @@ class TestAlertsAPI:
                 "id": 1,
                 "name": "Budget Alert",
                 "type": "budget_threshold",
+                "description": None,
                 "channels": ["email", "slack"],
                 "threshold_config": payload["threshold_config"],
                 "is_active": True,
+                "cooldown_minutes": 60,
                 "created_at": "2024-01-15T10:00:00Z",
             }
 
@@ -163,9 +167,11 @@ class TestAlertsAPI:
                 "id": 1,
                 "name": "Budget Alert",
                 "type": "budget_threshold",
+                "description": None,
                 "channels": ["email", "slack", "webhook"],
                 "threshold_config": payload["threshold_config"],
                 "is_active": True,
+                "cooldown_minutes": 60,
                 "created_at": "2024-01-15T10:00:00Z",
             }
 
@@ -194,6 +200,7 @@ class TestAlertsAPI:
                     "id": 1,
                     "name": "Budget Alert",
                     "type": "budget_threshold",
+                    "description": None,
                     "channels": ["email"],
                     "threshold_config": {"budget_cents": 10000},
                     "is_active": True,
@@ -222,8 +229,9 @@ class TestAlertsAPI:
         with patch(
             "app.services.alert_service.AlertService.get_alert_events"
         ) as mock_get, patch(
-            "app.services.alert_service.AlertService.alert_repo"
-        ) as mock_repo:
+            "app.repositories.alert_repo.AlertRepository.get_workspace_events",
+            new_callable=AsyncMock,
+        ) as mock_repo_events:
             mock_get.return_value = [
                 {
                     "id": 1,
@@ -237,7 +245,7 @@ class TestAlertsAPI:
                     "created_at": "2024-01-15T10:00:00Z",
                 },
             ]
-            mock_repo.get_workspace_events.return_value = [None]  # Total count
+            mock_repo_events.return_value = [None]  # 1 item → total=1
 
             response = await client.get(
                 "/api/v1/alerts/events?limit=100&offset=0",

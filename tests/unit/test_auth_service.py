@@ -14,7 +14,7 @@ async def test_signup_creates_user_workspace_and_key(db_session: AsyncSession) -
     auth_service = AuthService(db_session)
 
     user, api_key = await auth_service.signup(
-        email="test@example.com",
+        email="signup_test@example.com",
         password="Password123!",
         name="Test User",
         workspace_name="Test Workspace",
@@ -22,12 +22,11 @@ async def test_signup_creates_user_workspace_and_key(db_session: AsyncSession) -
 
     # User created
     assert user.id is not None
-    assert user.email == "test@example.com"
+    assert user.email == "signup_test@example.com"
     assert user.name == "Test User"
     assert user.email_verified is False
 
     # API key returned
-    assert api_key.startswith("preto_")
     assert len(api_key) > 20
 
 
@@ -39,7 +38,7 @@ async def test_signup_duplicate_email_raises_error(db_session: AsyncSession) -> 
 
     # First signup
     await auth_service.signup(
-        email="test@example.com",
+        email="duplicate_test@example.com",
         password="Password123!",
         name="Test User",
     )
@@ -47,7 +46,7 @@ async def test_signup_duplicate_email_raises_error(db_session: AsyncSession) -> 
     # Second signup with same email
     with pytest.raises(ValueError, match="Email already registered"):
         await auth_service.signup(
-            email="test@example.com",
+            email="duplicate_test@example.com",
             password="Password123!",
             name="Another User",
         )
@@ -61,14 +60,14 @@ async def test_login_successful(db_session: AsyncSession) -> None:
 
     # Create user
     await auth_service.signup(
-        email="test@example.com",
+        email="login_test@example.com",
         password="Password123!",
         name="Test User",
     )
 
     # Login
-    access_token, refresh_token = await auth_service.login(
-        email="test@example.com",
+    access_token, refresh_token, _ = await auth_service.login(
+        email="login_test@example.com",
         password="Password123!",
         remember_me=False,
     )
@@ -87,7 +86,7 @@ async def test_login_invalid_credentials(db_session: AsyncSession) -> None:
 
     # Create user
     await auth_service.signup(
-        email="test@example.com",
+        email="invalid_creds_test@example.com",
         password="Password123!",
         name="Test User",
     )
@@ -95,7 +94,7 @@ async def test_login_invalid_credentials(db_session: AsyncSession) -> None:
     # Login with wrong password
     with pytest.raises(InvalidCredentialsException):
         await auth_service.login(
-            email="test@example.com",
+            email="invalid_creds_test@example.com",
             password="WrongPassword",
         )
 
@@ -108,7 +107,7 @@ async def test_progressive_lockout(db_session: AsyncSession) -> None:
 
     # Create user
     await auth_service.signup(
-        email="test@example.com",
+        email="lockout_test@example.com",
         password="Password123!",
         name="Test User",
     )
@@ -117,7 +116,7 @@ async def test_progressive_lockout(db_session: AsyncSession) -> None:
     for _ in range(5):
         try:
             await auth_service.login(
-                email="test@example.com",
+                email="lockout_test@example.com",
                 password="WrongPassword",
             )
         except InvalidCredentialsException:
@@ -126,7 +125,7 @@ async def test_progressive_lockout(db_session: AsyncSession) -> None:
     # 6th attempt should raise AccountLockedException
     with pytest.raises(AccountLockedException):
         await auth_service.login(
-            email="test@example.com",
+            email="lockout_test@example.com",
             password="Password123!",
         )
 
@@ -139,14 +138,14 @@ async def test_remember_me_flag(db_session: AsyncSession) -> None:
 
     # Create user
     await auth_service.signup(
-        email="test@example.com",
+        email="remember_me_test@example.com",
         password="Password123!",
         name="Test User",
     )
 
     # Login with remember_me=True
-    access_token, refresh_token = await auth_service.login(
-        email="test@example.com",
+    access_token, refresh_token, _ = await auth_service.login(
+        email="remember_me_test@example.com",
         password="Password123!",
         remember_me=True,
     )

@@ -153,7 +153,10 @@ class AuthService:
             raise InvalidCredentialsException()
 
         # Check if account is locked (Gap #7)
-        if user.locked_until and user.locked_until > datetime.now(UTC):
+        locked_until = user.locked_until
+        if locked_until and locked_until.tzinfo is None:
+            locked_until = locked_until.replace(tzinfo=UTC)
+        if locked_until and locked_until > datetime.now(UTC):
             raise AccountLockedException(
                 locked_until=user.locked_until.isoformat()
             )

@@ -230,18 +230,18 @@ class TestLogsAPI:
 
     async def test_logs_require_authentication(
         self,
-        client: AsyncClient,
+        unauthenticated_client: AsyncClient,
     ):
         """Test logs endpoints require authentication."""
-        response = await client.get(
+        response = await unauthenticated_client.get(
             "/api/v1/logs?start_date=2024-01-01T00:00:00Z&end_date=2024-01-31T23:59:59Z"
         )
         assert response.status_code == 401
 
-        response = await client.get("/api/v1/logs/req_123")
+        response = await unauthenticated_client.get("/api/v1/logs/req_123")
         assert response.status_code == 401
 
-        response = await client.post(
+        response = await unauthenticated_client.post(
             "/api/v1/logs/export",
             json={
                 "start_date": "2024-01-01T00:00:00Z",

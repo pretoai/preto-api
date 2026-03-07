@@ -184,6 +184,8 @@ ROLE_PERMISSIONS = {
         "recommendation:read",
         "logs:read",
         "analytics:read",
+        "notifications:read",
+        "notifications:write",
     ],
     WorkspaceRole.ADMIN: [
         "workspace:update",
@@ -209,6 +211,8 @@ ROLE_PERMISSIONS = {
         "recommendation:read",
         "logs:read",
         "analytics:read",
+        "notifications:read",
+        "notifications:write",
     ],
     WorkspaceRole.MEMBER: [
         "workspace:read",
@@ -226,6 +230,8 @@ ROLE_PERMISSIONS = {
         "recommendation:read",
         "logs:read",
         "analytics:read",
+        "notifications:read",
+        "notifications:write",
     ],
     WorkspaceRole.VIEWER: [
         "workspace:read",
@@ -236,6 +242,8 @@ ROLE_PERMISSIONS = {
         "recommendation:read",
         "logs:read",
         "analytics:read",
+        "notifications:read",
+        "notifications:write",
     ],
 }
 
