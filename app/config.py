@@ -30,7 +30,13 @@ class Settings(BaseSettings):
     allowed_hosts: list[str] = ["localhost", "127.0.0.1", "*.preto.ai"]
 
     # CORS
-    cors_origins: list[str] = ["http://localhost:3000", "https://*.preto.ai"]
+    cors_origins: list[str] = [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "https://app.preto.ai",
+        "https://api.preto.ai",
+        "https://proxy.preto.ai",
+    ]
     cors_allow_credentials: bool = True
 
     # PostgreSQL
