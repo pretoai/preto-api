@@ -10,6 +10,23 @@ class PlanTier(StrEnum):
     FREE = "free"
     PRO = "pro"
     BUSINESS = "business"
+    SCALE = "scale"
+
+
+class BudgetEnforcementMode(StrEnum):
+    """Budget enforcement modes."""
+
+    NONE = "none"      # No enforcement
+    SOFT = "soft"      # Warn but allow
+    HARD = "hard"      # Block with 429
+
+
+class RoutingMode(StrEnum):
+    """Auto-routing modes."""
+
+    DISABLED = "disabled"
+    RULE_BASED = "rule_based"
+    ML_ASSISTED = "ml_assisted"
 
 
 class WorkspaceRole(StrEnum):
@@ -38,6 +55,7 @@ class RecommendationType(StrEnum):
     CACHING = "caching"
     PROMPT_COMPRESSION = "prompt_compression"
     BATCHING = "batching"
+    SEMANTIC_CACHING = "semantic_caching"
 
 
 class RecommendationStatus(StrEnum):
@@ -148,6 +166,31 @@ PLAN_LIMITS = {
             "advanced_analytics": True,
             "priority_support": True,
             "sso": True,
+        },
+    },
+    PlanTier.SCALE: {
+        "max_requests_per_month": 10_000_000,
+        "max_team_members": -1,  # Unlimited
+        "max_workspaces": -1,  # Unlimited
+        "alert_channels": [AlertChannel.EMAIL, AlertChannel.SLACK, AlertChannel.WEBHOOK],
+        "data_retention_days": 730,  # 2 years
+        "recommendation_types": [
+            RecommendationType.CONTEXT_OPTIMIZATION,
+            RecommendationType.MODEL_DOWNGRADE,
+            RecommendationType.CACHING,
+            RecommendationType.PROMPT_COMPRESSION,
+            RecommendationType.BATCHING,
+            RecommendationType.SEMANTIC_CACHING,
+        ],
+        "features": {
+            "custom_provider_keys": True,
+            "advanced_analytics": True,
+            "priority_support": True,
+            "sso": True,
+            "auto_routing": True,
+            "hard_budget_enforcement": True,
+            "chargeback_reports": True,
+            "webhooks": "all",
         },
     },
 }

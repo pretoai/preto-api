@@ -1,0 +1,274 @@
+"""Routing configuration API endpoints."""
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_member, get_current_workspace, get_db
+from app.core.permissions import require_permission
+from app.models.routing import RoutingConfig, RoutingRule
+from app.models.workspace import Workspace
+from app.models.workspace_member import WorkspaceMember
+
+router = APIRouter(prefix="/routing", tags=["routing"])
+
+
+class RoutingConfigResponse(BaseModel):
+    enabled: bool
+    dry_run: bool
+    dry_run_override: bool
+    confidence_threshold: float
+    mode: str
+    paused_reason: str | None
+    simulation_ready: bool  # dry_run_override=True AND >14 days elapsed
+
+
+class UpdateRoutingConfigRequest(BaseModel):
+    enabled: bool | None = None
+    dry_run: bool | None = None
+    confidence_threshold: float | None = Field(None, ge=0.0, le=1.0)
+    mode: str | None = None
+
+
+class RoutingRuleCreate(BaseModel):
+    name: str
+    priority: int = 100
+    max_tokens: int | None = None
+    min_tokens: int | None = None
+    target_model: str
+    target_provider: str
+    description: str | None = None
+
+
+class RoutingRuleResponse(BaseModel):
+    id: int
+    name: str
+    priority: int
+    max_tokens: int | None
+    min_tokens: int | None
+    target_model: str
+    target_provider: str
+    is_active: bool
+    is_builtin: bool
+    description: str | None
+
+    class Config:
+        from_attributes = True
+
+
+@router.get("/config", response_model=RoutingConfigResponse)
+@require_permission("settings:read")
+async def get_routing_config(
+    workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
+    db: AsyncSession = Depends(get_db),
+) -> RoutingConfigResponse:
+    """Get routing configuration for workspace."""
+    config = workspace.routing_config
+    if not config:
+        return RoutingConfigResponse(
+            enabled=False,
+            dry_run=True,
+            dry_run_override=True,
+            confidence_threshold=0.6,
+            mode="rule_based",
+            paused_reason=None,
+            simulation_ready=False,
+        )
+
+    simulation_ready = False
+    if config.dry_run_override and config.enabled_at:
+        elapsed = datetime.now(timezone.utc) - config.enabled_at
+        simulation_ready = elapsed > timedelta(days=14)
+
+    return RoutingConfigResponse(
+        enabled=config.enabled,
+        dry_run=config.dry_run,
+        dry_run_override=config.dry_run_override,
+        confidence_threshold=config.confidence_threshold,
+        mode=config.mode,
+        paused_reason=config.paused_reason,
+        simulation_ready=simulation_ready,
+    )
+
+
+@router.put("/config", response_model=RoutingConfigResponse)
+@require_permission("settings:update")
+async def update_routing_config(
+    request: UpdateRoutingConfigRequest,
+    workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
+    db: AsyncSession = Depends(get_db),
+) -> RoutingConfigResponse:
+    """Update routing configuration."""
+    config = workspace.routing_config
+    if not config:
+        config = RoutingConfig(workspace_id=workspace.id)
+        db.add(config)
+
+    if request.enabled is not None:
+        if request.enabled and not config.enabled:
+            # First time enabling — set enabled_at for 14-day dry-run timer
+            config.enabled_at = datetime.now(timezone.utc)
+            config.dry_run_override = True  # force dry-run for first 14 days
+        config.enabled = request.enabled
+
+    if request.dry_run is not None:
+        config.dry_run = request.dry_run
+
+    if request.confidence_threshold is not None:
+        config.confidence_threshold = request.confidence_threshold
+
+    if request.mode is not None:
+        config.mode = request.mode
+
+    await db.commit()
+    await db.refresh(config)
+
+    simulation_ready = False
+    if config.dry_run_override and config.enabled_at:
+        elapsed = datetime.now(timezone.utc) - config.enabled_at
+        simulation_ready = elapsed > timedelta(days=14)
+
+    return RoutingConfigResponse(
+        enabled=config.enabled,
+        dry_run=config.dry_run,
+        dry_run_override=config.dry_run_override,
+        confidence_threshold=config.confidence_threshold,
+        mode=config.mode,
+        paused_reason=config.paused_reason,
+        simulation_ready=simulation_ready,
+    )
+
+
+@router.post("/config/enable-live", status_code=status.HTTP_200_OK)
+@require_permission("settings:update")
+async def enable_live_routing(
+    workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Enable live routing (removes dry_run_override after 14-day simulation period)."""
+    config = workspace.routing_config
+    if not config or not config.enabled:
+        raise HTTPException(status_code=400, detail="Routing must be enabled first")
+
+    if config.enabled_at and datetime.now(timezone.utc) - config.enabled_at < timedelta(days=14):
+        raise HTTPException(status_code=400, detail="14-day simulation period not yet complete")
+
+    config.dry_run_override = False
+    await db.commit()
+    return {"message": "Live routing enabled"}
+
+
+@router.get("/rules", response_model=list[RoutingRuleResponse])
+@require_permission("settings:read")
+async def list_routing_rules(
+    workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
+    db: AsyncSession = Depends(get_db),
+) -> list[RoutingRule]:
+    """List all routing rules for workspace."""
+    config = workspace.routing_config
+    if not config:
+        return []
+    return config.rules
+
+
+@router.post("/rules", response_model=RoutingRuleResponse, status_code=status.HTTP_201_CREATED)
+@require_permission("settings:update")
+async def create_routing_rule(
+    request: RoutingRuleCreate,
+    workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
+    db: AsyncSession = Depends(get_db),
+) -> RoutingRule:
+    """Create a new routing rule."""
+    config = workspace.routing_config
+    if not config:
+        config = RoutingConfig(workspace_id=workspace.id)
+        db.add(config)
+        await db.flush()
+
+    rule = RoutingRule(
+        routing_config_id=config.id,
+        name=request.name,
+        priority=request.priority,
+        max_tokens=request.max_tokens,
+        min_tokens=request.min_tokens,
+        target_model=request.target_model,
+        target_provider=request.target_provider,
+        description=request.description,
+    )
+    db.add(rule)
+    await db.commit()
+    await db.refresh(rule)
+    return rule
+
+
+@router.put("/rules/{rule_id}", response_model=RoutingRuleResponse)
+@require_permission("settings:update")
+async def update_routing_rule(
+    rule_id: int,
+    request: RoutingRuleCreate,
+    workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
+    db: AsyncSession = Depends(get_db),
+) -> RoutingRule:
+    """Update a routing rule."""
+    config = workspace.routing_config
+    if not config:
+        raise HTTPException(status_code=404, detail="Routing config not found")
+
+    result = await db.execute(
+        select(RoutingRule).where(
+            RoutingRule.id == rule_id,
+            RoutingRule.routing_config_id == config.id,
+        )
+    )
+    rule = result.scalar_one_or_none()
+    if not rule:
+        raise HTTPException(status_code=404, detail="Rule not found")
+
+    rule.name = request.name
+    rule.priority = request.priority
+    rule.max_tokens = request.max_tokens
+    rule.min_tokens = request.min_tokens
+    rule.target_model = request.target_model
+    rule.target_provider = request.target_provider
+    rule.description = request.description
+
+    await db.commit()
+    await db.refresh(rule)
+    return rule
+
+
+@router.delete("/rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
+@require_permission("settings:update")
+async def delete_routing_rule(
+    rule_id: int,
+    workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Delete a routing rule."""
+    config = workspace.routing_config
+    if not config:
+        raise HTTPException(status_code=404, detail="Routing config not found")
+
+    result = await db.execute(
+        select(RoutingRule).where(
+            RoutingRule.id == rule_id,
+            RoutingRule.routing_config_id == config.id,
+            RoutingRule.is_builtin == False,  # noqa: E712
+        )
+    )
+    rule = result.scalar_one_or_none()
+    if not rule:
+        raise HTTPException(status_code=404, detail="Rule not found or is a built-in rule")
+
+    await db.delete(rule)
+    await db.commit()

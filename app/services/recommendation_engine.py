@@ -513,3 +513,174 @@ class RecommendationEngine:
             return recommendations
 
         return []
+
+    async def detect_semantic_clustering(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 6: Detect semantic prompt clusters using TF-IDF cosine similarity.
+
+        Triggers when: Similar (but not identical) prompts are repeated.
+        This finds groups of prompts that could share cached responses.
+
+        Upgrade path: Replace TfidfVectorizer with sentence-transformers for higher accuracy.
+        """
+        # Query recent prompts from llm_prompts table (if logging enabled)
+        query = """
+        SELECT
+            request_id,
+            prompt,
+            workspace_id
+        FROM llm_prompts
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+        LIMIT 5000
+        """
+
+        try:
+            result = execute_query(
+                query,
+                {
+                    "workspace_id": workspace_id,
+                    "start_date": start_date,
+                    "end_date": end_date,
+                },
+            )
+        except Exception:
+            return []  # llm_prompts may not be populated if logging disabled
+
+        if result.row_count < 10:
+            return []
+
+        prompts = [
+            {"request_id": row[0], "prompt_content": row[1]}
+            for row in result.result_rows
+            if row[1] and len(row[1]) > 20  # skip very short prompts
+        ]
+
+        if len(prompts) < 10:
+            return []
+
+        clusters = self._tfidf_cluster(prompts, threshold=0.85, min_cluster_size=5)
+
+        if not clusters:
+            return []
+
+        # Calculate total cost for clustered prompts
+        total_clustered = sum(len(c) for c in clusters)
+        # Estimate 70% cache hit rate for semantically similar prompts
+        # Use average cost from llm_requests as proxy
+        cost_query = """
+        SELECT avg(total_cost_cents) as avg_cost
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+        """
+        cost_result = execute_query(cost_query, {
+            "workspace_id": workspace_id,
+            "start_date": start_date,
+            "end_date": end_date,
+        })
+
+        avg_cost_cents = 1.0  # default $0.01
+        if cost_result.row_count > 0 and cost_result.first_row[0]:
+            avg_cost_cents = float(cost_result.first_row[0])
+
+        estimated_savings_cents = int(total_clustered * avg_cost_cents * 0.7)
+
+        return [{
+            "type": RecommendationType.SEMANTIC_CACHING.value,
+            "title": f"Semantic caching opportunity: {len(clusters)} prompt clusters detected",
+            "description": (
+                f"We detected {len(clusters)} clusters of semantically similar prompts "
+                f"({total_clustered} total prompts) using TF-IDF analysis. "
+                f"Implementing semantic caching could save up to 70% on these requests "
+                f"by serving cached responses for highly similar queries."
+            ),
+            "estimated_savings_cents_monthly": estimated_savings_cents,
+            "estimated_savings_percentage": 25.0,
+            "evidence": {
+                "cluster_count": len(clusters),
+                "total_clustered_prompts": total_clustered,
+                "avg_cluster_size": round(total_clustered / len(clusters), 1),
+                "similarity_threshold": 0.85,
+                "method": "tfidf_cosine_similarity",
+            },
+            "implementation_difficulty": "hard",
+        }]
+
+    def _tfidf_cluster(
+        self,
+        prompts: list[dict],
+        threshold: float = 0.85,
+        min_cluster_size: int = 5,
+    ) -> list[list[dict]]:
+        """
+        Cluster prompts using TF-IDF cosine similarity.
+
+        Uses scikit-learn (no API cost). Upgrade path: replace vectorizer
+        with sentence_transformers.SentenceTransformer for semantic embeddings.
+        """
+        try:
+            from sklearn.feature_extraction.text import TfidfVectorizer
+            from sklearn.metrics.pairwise import cosine_similarity
+            import numpy as np
+        except ImportError:
+            return []  # scikit-learn not installed
+
+        texts = [p["prompt_content"] for p in prompts]
+
+        vectorizer = TfidfVectorizer(
+            max_features=5000,
+            stop_words="english",
+            ngram_range=(1, 2),
+            min_df=2,
+        )
+
+        try:
+            tfidf_matrix = vectorizer.fit_transform(texts)
+        except ValueError:
+            return []  # not enough unique terms
+
+        # Compute cosine similarity matrix
+        sim_matrix = cosine_similarity(tfidf_matrix)
+
+        # Greedy clustering
+        n = len(prompts)
+        assigned = [False] * n
+        clusters = []
+
+        for i in range(n):
+            if assigned[i]:
+                continue
+            cluster = [i]
+            assigned[i] = True
+            for j in range(i + 1, n):
+                if not assigned[j] and sim_matrix[i, j] >= threshold:
+                    cluster.append(j)
+                    assigned[j] = True
+            if len(cluster) >= min_cluster_size:
+                clusters.append([prompts[k] for k in cluster])
+
+        return clusters
+
+    def _assess_cacheability(self, prompt: str) -> tuple[str, str]:
+        """
+        Assess whether a prompt is likely to be cacheable.
+
+        Returns (level, reason): level is "high" or "low".
+        """
+        TIME_SENSITIVE_KEYWORDS = [
+            "today", "yesterday", "current", "latest", "recent", "now",
+            "this week", "this month", "right now", "at the moment",
+            "currently", "as of", "last updated",
+        ]
+        for kw in TIME_SENSITIVE_KEYWORDS:
+            if kw in prompt.lower():
+                return ("low", f"Contains time-sensitive keyword: '{kw}'")
+        return ("high", "No time-sensitive content detected")
