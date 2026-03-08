@@ -1,10 +1,15 @@
 """Settings endpoints with data export and privacy (Gaps #3, #5)."""
 
+from datetime import UTC, datetime
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_member, get_current_user, get_current_workspace, get_db
 from app.core.permissions import require_permission
+from app.core.redis import get_redis
 from app.models.user import User
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
@@ -167,3 +172,77 @@ async def export_all_data(
         return DataExportResponse(**result)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+# Budget Settings (Phase 1 — Gap #3)
+
+
+class BudgetSettingsResponse(BaseModel):
+    enforcement_mode: str
+    monthly_spend_cap: float | None
+    current_month_spend_usd: float
+
+
+class UpdateBudgetRequest(BaseModel):
+    enforcement_mode: Literal["none", "soft", "hard"]
+    monthly_spend_cap: float | None = None
+
+
+async def _get_monthly_spend(redis_client: object, workspace_id: int) -> float:
+    """Read current month's spend from Redis (ws:{id}:monthly_spend:{YYYY-MM})."""
+    month_key = datetime.now(UTC).strftime("%Y-%m")
+    key = f"ws:{workspace_id}:monthly_spend:{month_key}"
+    value = await redis_client.get(key)  # type: ignore[attr-defined]
+    if value is None:
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+@router.get(
+    "/budget",
+    response_model=BudgetSettingsResponse,
+    summary="Get budget enforcement settings",
+)
+@require_permission("settings:read")
+async def get_budget_settings(
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+) -> BudgetSettingsResponse:
+    """Get current budget enforcement mode and monthly spend."""
+    redis_client = await get_redis()
+    spend = await _get_monthly_spend(redis_client, workspace.id)
+    return BudgetSettingsResponse(
+        enforcement_mode=workspace.budget_enforcement_mode,
+        monthly_spend_cap=workspace.monthly_spend_cap,
+        current_month_spend_usd=spend,
+    )
+
+
+@router.put(
+    "/budget",
+    response_model=BudgetSettingsResponse,
+    summary="Update budget enforcement settings",
+)
+@require_permission("settings:write")
+async def update_budget_settings(
+    request: UpdateBudgetRequest,
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
+) -> BudgetSettingsResponse:
+    """Update budget enforcement mode and optional monthly spend cap."""
+    workspace.budget_enforcement_mode = request.enforcement_mode
+    workspace.monthly_spend_cap = request.monthly_spend_cap
+    await db.commit()
+    await db.refresh(workspace)
+
+    redis_client = await get_redis()
+    spend = await _get_monthly_spend(redis_client, workspace.id)
+    return BudgetSettingsResponse(
+        enforcement_mode=workspace.budget_enforcement_mode,
+        monthly_spend_cap=workspace.monthly_spend_cap,
+        current_month_spend_usd=spend,
+    )

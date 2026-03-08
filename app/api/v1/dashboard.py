@@ -4,8 +4,12 @@ from datetime import date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_current_workspace
+from app.api.deps import get_current_user, get_current_workspace, get_db
+from app.models.savings import DailySavings
 from app.models.user import User
 from app.models.workspace import Workspace
 from app.schemas.dashboard import (
@@ -164,3 +168,101 @@ async def invalidate_cache(
     await dashboard_service.invalidate_cache(workspace.id)
 
     return {"message": "Cache invalidated successfully"}
+
+
+# ── Savings endpoints (Phase 1, Gap #4) ──────────────────────────────────────
+
+
+class SavingsSummary(BaseModel):
+    total_usd: float
+    this_month_usd: float
+    routing_usd: float
+    caching_usd: float
+    recommendation_usd: float
+    last_updated: date | None
+
+
+class SavingsDayPoint(BaseModel):
+    savings_date: date
+    routing_usd: float
+    caching_usd: float
+    recommendation_usd: float
+    total_usd: float
+
+
+@router.get("/savings", response_model=SavingsSummary)
+async def get_savings_summary(
+    current_user: Annotated[User, Depends(get_current_user)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SavingsSummary:
+    """
+    Get all-time and current-month savings summary for the workspace.
+
+    Aggregates routing, caching, and recommendation savings from daily_savings table.
+    """
+    now = datetime.now()
+    month_start = date(now.year, now.month, 1)
+
+    # All-time totals
+    all_time_result = await db.execute(
+        select(
+            func.coalesce(func.sum(DailySavings.routing_savings_usd), 0.0).label("routing"),
+            func.coalesce(func.sum(DailySavings.caching_savings_usd), 0.0).label("caching"),
+            func.coalesce(func.sum(DailySavings.recommendation_savings_usd), 0.0).label("recommendation"),
+            func.coalesce(func.sum(DailySavings.total_savings_usd), 0.0).label("total"),
+            func.max(DailySavings.savings_date).label("last_updated"),
+        ).where(DailySavings.workspace_id == workspace.id)
+    )
+    all_time = all_time_result.one()
+
+    # This month only
+    month_result = await db.execute(
+        select(func.coalesce(func.sum(DailySavings.total_savings_usd), 0.0).label("total")).where(
+            DailySavings.workspace_id == workspace.id,
+            DailySavings.savings_date >= month_start,
+        )
+    )
+    this_month = month_result.scalar_one()
+
+    return SavingsSummary(
+        total_usd=float(all_time.total),
+        this_month_usd=float(this_month),
+        routing_usd=float(all_time.routing),
+        caching_usd=float(all_time.caching),
+        recommendation_usd=float(all_time.recommendation),
+        last_updated=all_time.last_updated,
+    )
+
+
+@router.get("/savings/history", response_model=list[SavingsDayPoint])
+async def get_savings_history(
+    current_user: Annotated[User, Depends(get_current_user)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    days: int = Query(default=30, ge=1, le=365),
+) -> list[SavingsDayPoint]:
+    """
+    Get daily savings breakdown for the last N days (default 30).
+    """
+    cutoff = date.today() - timedelta(days=days)
+    result = await db.execute(
+        select(DailySavings)
+        .where(
+            DailySavings.workspace_id == workspace.id,
+            DailySavings.savings_date >= cutoff,
+        )
+        .order_by(DailySavings.savings_date.desc())
+    )
+    rows = result.scalars().all()
+
+    return [
+        SavingsDayPoint(
+            savings_date=row.savings_date,
+            routing_usd=row.routing_savings_usd,
+            caching_usd=row.caching_savings_usd,
+            recommendation_usd=row.recommendation_savings_usd,
+            total_usd=row.total_savings_usd,
+        )
+        for row in rows
+    ]

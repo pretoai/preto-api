@@ -59,6 +59,9 @@ dependencies = [
     # Monitoring
     "prometheus-client>=0.21.0",
     "structlog>=24.4.0",
+
+    # ML / NLP (TF-IDF semantic clustering for recommendations)
+    "scikit-learn>=1.4.0",
 ]
 
 [project.optional-dependencies]

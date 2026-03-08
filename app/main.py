@@ -14,6 +14,7 @@ from app.api.middleware.request_id import RequestIDMiddleware
 from app.api.v1.alerts import router as alerts_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.billing import router as billing_router
+from app.api.v1.routing import router as routing_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.health import router as health_router
 from app.api.v1.keys import router as keys_router
@@ -124,6 +125,7 @@ def create_app() -> FastAPI:
     app.include_router(settings_router, prefix=settings.api_prefix)  # Settings with data export (Gaps #3, #5)
     app.include_router(workspaces_router, prefix=settings.api_prefix)  # Workspaces with deletion (Gap #2)
     app.include_router(billing_router, prefix=settings.api_prefix)  # Stripe billing with webhooks
+    app.include_router(routing_router, prefix=settings.api_prefix)  # Auto-routing configuration (Phase 1)
 
     # Root endpoint
     @app.get("/")

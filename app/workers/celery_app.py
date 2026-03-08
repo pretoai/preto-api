@@ -45,6 +45,9 @@ celery_app.autodiscover_tasks(
         "app.workers.tasks.weekly_report_task",
         "app.workers.tasks.invite_cleanup_task",
         "app.workers.tasks.email_task",
+        "app.workers.tasks.routing_quality_check_task",
+        "app.workers.tasks.savings_aggregation_task",
+        "app.workers.tasks.semantic_clustering_task",
     ]
 )
 
@@ -104,5 +107,20 @@ celery_app.conf.beat_schedule = {
     "cleanup-expired-invites": {
         "task": "app.workers.tasks.invite_cleanup_task.cleanup_expired_invites_task",
         "schedule": crontab(hour=1, minute=0),
+    },
+    # Routing quality check - every hour
+    "check-routing-quality": {
+        "task": "app.workers.tasks.routing_quality_check_task.check_routing_quality_task",
+        "schedule": crontab(minute=0),
+    },
+    # Daily savings aggregation - 05:00 UTC
+    "aggregate-daily-savings": {
+        "task": "app.workers.tasks.savings_aggregation_task.aggregate_savings_task",
+        "schedule": crontab(hour=5, minute=0),
+    },
+    # Weekly semantic clustering - Sunday 02:00 UTC
+    "semantic-clustering": {
+        "task": "app.workers.tasks.semantic_clustering_task.semantic_clustering_task",
+        "schedule": crontab(day_of_week=0, hour=2, minute=0),
     },
 }

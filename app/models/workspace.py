@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+import sqlalchemy as sa
 from sqlalchemy import Boolean, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -10,6 +11,7 @@ from app.core.constants import PlanTier
 from app.models.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from app.models.routing import RoutingConfig
     from app.models.workspace_member import WorkspaceMember
 
 
@@ -54,6 +56,17 @@ class Workspace(Base, TimestampMixin):
         nullable=True,
     )
 
+    # Budget Enforcement (Phase 1 - Fix #2)
+    budget_enforcement_mode: Mapped[str] = mapped_column(
+        String(20),
+        default="none",
+        nullable=False,
+    )
+    monthly_spend_cap: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,  # in USD
+    )
+
     # Status
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -62,6 +75,9 @@ class Workspace(Base, TimestampMixin):
         "WorkspaceMember",
         back_populates="workspace",
         cascade="all, delete-orphan",
+    )
+    routing_config: Mapped["RoutingConfig | None"] = relationship(
+        "RoutingConfig", back_populates="workspace", uselist=False, cascade="all, delete-orphan"
     )
 
     @property
