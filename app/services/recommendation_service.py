@@ -416,6 +416,91 @@ async function batchCompletions(prompts) {
 }
 ```
 """,
+            RecommendationType.SEMANTIC_CACHING.value: """
+# Implementation Guide: Semantic Caching
+
+Semantic caching stores LLM responses and retrieves them for semantically similar
+(not just identical) prompts, dramatically increasing cache hit rates.
+
+## Python (with Redis + sentence-transformers)
+```python
+import redis
+import json
+import numpy as np
+from sentence_transformers import SentenceTransformer
+
+model = SentenceTransformer('all-MiniLM-L6-v2')
+cache = redis.Redis(host='localhost', port=6379)
+
+SIMILARITY_THRESHOLD = 0.92
+
+def semantic_cached_completion(prompt: str):
+    embedding = model.encode(prompt).tolist()
+
+    # Search stored embeddings for a close match
+    for key in cache.scan_iter("sem:*"):
+        entry = json.loads(cache.get(key))
+        stored_emb = np.array(entry["embedding"])
+        similarity = np.dot(embedding, stored_emb) / (
+            np.linalg.norm(embedding) * np.linalg.norm(stored_emb)
+        )
+        if similarity >= SIMILARITY_THRESHOLD:
+            return entry["response"]  # cache hit
+
+    # Cache miss — call the API
+    response = openai.ChatCompletion.create(
+        model="gpt-4", messages=[{"role": "user", "content": prompt}]
+    )
+    result = response.choices[0].message.content
+
+    # Store embedding + response
+    import hashlib, time
+    key = f"sem:{hashlib.sha256(prompt.encode()).hexdigest()}"
+    cache.setex(key, 86400, json.dumps({"embedding": embedding, "response": result}))
+
+    return result
+```
+
+## Node.js (with Redis + openai embeddings)
+```javascript
+import { createClient } from 'redis';
+import OpenAI from 'openai';
+
+const redis = createClient();
+const openai = new OpenAI();
+const THRESHOLD = 0.92;
+
+function cosineSimilarity(a, b) {
+  const dot = a.reduce((sum, v, i) => sum + v * b[i], 0);
+  const normA = Math.sqrt(a.reduce((s, v) => s + v * v, 0));
+  const normB = Math.sqrt(b.reduce((s, v) => s + v * v, 0));
+  return dot / (normA * normB);
+}
+
+async function semanticCachedCompletion(prompt) {
+  const { data } = await openai.embeddings.create({
+    model: 'text-embedding-3-small', input: prompt,
+  });
+  const embedding = data[0].embedding;
+
+  for await (const key of redis.scanIterator({ MATCH: 'sem:*' })) {
+    const entry = JSON.parse(await redis.get(key));
+    if (cosineSimilarity(embedding, entry.embedding) >= THRESHOLD) {
+      return entry.response;
+    }
+  }
+
+  const completion = await openai.chat.completions.create({
+    model: 'gpt-4', messages: [{ role: 'user', content: prompt }],
+  });
+  const result = completion.choices[0].message.content;
+
+  const key = `sem:${Date.now()}`;
+  await redis.setEx(key, 86400, JSON.stringify({ embedding, response: result }));
+  return result;
+}
+```
+""",
         }
 
         return guides.get(recommendation_type, "Implementation guide not available.")
