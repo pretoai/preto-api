@@ -88,6 +88,22 @@ async def get_recommendation_summary(
     )
 
 
+@router.get("/{recommendation_id}", response_model=RecommendationResponse)
+async def get_recommendation(
+    recommendation_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> RecommendationResponse:
+    """Get a single recommendation by ID."""
+    recommendation_service = RecommendationService(db)
+    recs = await recommendation_service.get_recommendations(workspace.id)
+    rec = next((r for r in recs if r["id"] == recommendation_id), None)
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recommendation not found")
+    return RecommendationResponse(**rec)
+
+
 @router.post("/generate", response_model=GenerateRecommendationsResponse)
 @require_permission("recommendation:update")
 async def generate_recommendations(
