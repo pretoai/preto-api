@@ -122,6 +122,20 @@ class Settings(BaseSettings):
     stripe_price_id_pro: str = ""
     stripe_price_id_business: str = ""
 
+    # Razorpay
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+    razorpay_plan_id_pro: str = ""
+    razorpay_plan_id_business: str = ""
+    razorpay_plan_id_scale: str = ""
+
+    # Billing general
+    default_payment_provider: str = "razorpay"
+    billing_currency: str = "USD"
+    frontend_billing_success_url: str = "https://app.preto.ai/settings/billing?status=success"
+    frontend_billing_cancel_url: str = "https://app.preto.ai/settings/billing?status=cancelled"
+
     # Celery
     celery_broker_url: str = "redis://localhost:6379/1"
     celery_result_backend: str = "redis://localhost:6379/2"

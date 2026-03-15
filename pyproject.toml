@@ -46,6 +46,7 @@ dependencies = [
 
     # Payments
     "stripe>=11.3.0",
+    "razorpay>=1.4.0",
 
     # Email
     "jinja2>=3.1.5",
@@ -171,5 +172,6 @@ module = [
     "clickhouse_connect.*",
     "stripe.*",
     "authlib.*",
+    "razorpay.*",
 ]
 ignore_missing_imports = true

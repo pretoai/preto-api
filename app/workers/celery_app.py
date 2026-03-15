@@ -48,6 +48,7 @@ celery_app.autodiscover_tasks(
         "app.workers.tasks.routing_quality_check_task",
         "app.workers.tasks.savings_aggregation_task",
         "app.workers.tasks.semantic_clustering_task",
+        "app.workers.tasks.billing_tasks",
     ]
 )
 
@@ -122,5 +123,10 @@ celery_app.conf.beat_schedule = {
     "semantic-clustering": {
         "task": "app.workers.tasks.semantic_clustering_task.semantic_clustering_task",
         "schedule": crontab(day_of_week=0, hour=2, minute=0),
+    },
+    # Halted subscription cleanup - daily at 06:00 UTC
+    "cleanup-halted-subscriptions": {
+        "task": "app.workers.tasks.billing_tasks.cleanup_halted_subscriptions_task",
+        "schedule": crontab(hour=6, minute=0),
     },
 }
