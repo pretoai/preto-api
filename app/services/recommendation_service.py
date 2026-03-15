@@ -189,124 +189,72 @@ class RecommendationService:
     def _generate_implementation_guide(self, recommendation_type: str) -> str:
         """Generate implementation guide for recommendation type."""
         guides = {
-            RecommendationType.CONTEXT_OPTIMIZATION.value: """
-# Implementation Guide: Context Window Optimization
-
-## Python
-```python
-# Use a smaller context window model
-import openai
-
-response = openai.ChatCompletion.create(
-    model="gpt-3.5-turbo",  # Instead of gpt-4-turbo
-    messages=[{"role": "user", "content": prompt}],
-    max_tokens=2000  # Limit context explicitly
-)
-```
-
-## Node.js
-```javascript
-const response = await openai.createChatCompletion({
-  model: 'gpt-3.5-turbo',
-  messages: [{ role: 'user', content: prompt }],
-  max_tokens: 2000
-});
-```
-
-## Go
-```go
-resp, err := client.CreateChatCompletion(
-    context.Background(),
-    openai.ChatCompletionRequest{
-        Model: openai.GPT3Dot5Turbo,
-        Messages: []openai.ChatCompletionMessage{{Role: "user", Content: prompt}},
-        MaxTokens: 2000,
-    },
-)
-```
-
-## Rust
-```rust
-let request = CreateChatCompletionRequestArgs::default()
-    .model("gpt-3.5-turbo")
-    .messages(vec![ChatCompletionRequestMessage::User(prompt)])
-    .max_tokens(2000)
-    .build()?;
-```
-""",
             RecommendationType.MODEL_DOWNGRADE.value: """
 # Implementation Guide: Model Downgrade
 
 ## Python
 ```python
-# Route requests intelligently
-def get_model_for_task(task_complexity):
+# Route requests to cheaper model based on task complexity
+def get_model_for_task(task_complexity: str) -> str:
     if task_complexity == "simple":
-        return "gpt-3.5-turbo"  # 85% cheaper
-    else:
-        return "gpt-4"
+        return "gpt-5-mini"   # 80% cheaper than gpt-5
+    return "gpt-5"
 
-model = get_model_for_task("simple")
-response = openai.ChatCompletion.create(model=model, ...)
+response = openai.chat.completions.create(
+    model=get_model_for_task("simple"),
+    messages=[{"role": "user", "content": prompt}],
+)
 ```
 
 ## Node.js
 ```javascript
 function getModelForTask(taskComplexity) {
-  return taskComplexity === 'simple' ? 'gpt-3.5-turbo' : 'gpt-4';
+  return taskComplexity === 'simple' ? 'gpt-5-mini' : 'gpt-5';
 }
 
-const model = getModelForTask('simple');
-const response = await openai.createChatCompletion({ model, ... });
+const response = await openai.chat.completions.create({
+  model: getModelForTask('simple'),
+  messages: [{ role: 'user', content: prompt }],
+});
 ```
 
 ## Go
 ```go
 func getModelForTask(complexity string) string {
     if complexity == "simple" {
-        return openai.GPT3Dot5Turbo
+        return "gpt-5-mini"
     }
-    return openai.GPT4
-}
-```
-
-## Rust
-```rust
-fn get_model_for_task(complexity: &str) -> &str {
-    match complexity {
-        "simple" => "gpt-3.5-turbo",
-        _ => "gpt-4",
-    }
+    return "gpt-5"
 }
 ```
 """,
-            RecommendationType.CACHING.value: """
-# Implementation Guide: Prompt Caching
+            RecommendationType.DUPLICATE_CACHING.value: """
+# Implementation Guide: Duplicate Prompt Caching
 
 ## Python (with Redis)
 ```python
-import redis
 import hashlib
 import json
+import redis
 
 cache = redis.Redis(host='localhost', port=6379)
 
-def cached_completion(prompt):
-    # Generate cache key
+def cached_completion(prompt: str, model: str = "gpt-5"):
     key = f"llm:{hashlib.sha256(prompt.encode()).hexdigest()}"
 
-    # Check cache
     cached = cache.get(key)
     if cached:
         return json.loads(cached)
 
-    # Call API
-    response = openai.ChatCompletion.create(...)
+    response = openai.chat.completions.create(
+        model=model,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    result = response.choices[0].message.content
 
-    # Cache result (24 hour TTL)
-    cache.setex(key, 86400, json.dumps(response))
-
-    return response
+    # 24-hour TTL — adjust for your use case
+    cache.setex(key, 86400, json.dumps(result))
+    return result
 ```
 
 ## Node.js (with Redis)
@@ -316,189 +264,160 @@ import crypto from 'crypto';
 
 const redis = new Redis();
 
-async function cachedCompletion(prompt) {
+async function cachedCompletion(prompt, model = 'gpt-5') {
   const key = `llm:${crypto.createHash('sha256').update(prompt).digest('hex')}`;
 
   const cached = await redis.get(key);
   if (cached) return JSON.parse(cached);
 
-  const response = await openai.createChatCompletion(...);
-  await redis.setex(key, 86400, JSON.stringify(response));
+  const response = await openai.chat.completions.create({
+    model, messages: [{ role: 'user', content: prompt }],
+  });
+  const result = response.choices[0].message.content;
 
-  return response;
+  await redis.setex(key, 86400, JSON.stringify(result));
+  return result;
 }
 ```
 """,
-            RecommendationType.PROMPT_COMPRESSION.value: """
-# Implementation Guide: Prompt Compression
+            RecommendationType.RATE_LIMIT_WASTE.value: """
+# Implementation Guide: Rate Limit Backoff & Request Queuing
+
+## Python (exponential backoff with jitter)
+```python
+import asyncio
+import random
+from openai import RateLimitError
+
+async def completion_with_backoff(prompt: str, max_retries: int = 5):
+    for attempt in range(max_retries):
+        try:
+            return await openai.chat.completions.create(
+                model="gpt-5",
+                messages=[{"role": "user", "content": prompt}],
+            )
+        except RateLimitError:
+            if attempt == max_retries - 1:
+                raise
+            wait = (2 ** attempt) + random.uniform(0, 1)
+            await asyncio.sleep(wait)
+```
+
+## Node.js
+```javascript
+async function completionWithBackoff(prompt, maxRetries = 5) {
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await openai.chat.completions.create({
+        model: 'gpt-5',
+        messages: [{ role: 'user', content: prompt }],
+      });
+    } catch (err) {
+      if (err.status !== 429 || attempt === maxRetries - 1) throw err;
+      const wait = (2 ** attempt + Math.random()) * 1000;
+      await new Promise(r => setTimeout(r, wait));
+    }
+  }
+}
+```
+
+## Request Queuing (Python)
+```python
+import asyncio
+
+_semaphore = asyncio.Semaphore(10)  # max 10 concurrent requests
+
+async def rate_limited_completion(prompt: str):
+    async with _semaphore:
+        return await openai.chat.completions.create(
+            model="gpt-5",
+            messages=[{"role": "user", "content": prompt}],
+        )
+```
+""",
+            RecommendationType.CHEAPER_EMBEDDINGS.value: """
+# Implementation Guide: Switch Embedding Model
+
+## Python
+```python
+# Before (expensive / legacy)
+response = openai.embeddings.create(
+    model="text-embedding-ada-002",  # or text-embedding-3-large
+    input=text,
+)
+
+# After (cheaper, equal or better quality)
+response = openai.embeddings.create(
+    model="text-embedding-3-small",  # 85% cheaper
+    input=text,
+)
+
+embedding = response.data[0].embedding
+```
+
+## Node.js
+```javascript
+// Before
+const response = await openai.embeddings.create({
+  model: 'text-embedding-ada-002',
+  input: text,
+});
+
+// After
+const response = await openai.embeddings.create({
+  model: 'text-embedding-3-small',  // 85% cheaper
+  input: text,
+});
+
+const embedding = response.data[0].embedding;
+```
+
+**Note:** Existing embeddings in your vector store must be re-generated with the new
+model before switching, as embeddings from different models are not compatible.
+""",
+            RecommendationType.PROMPT_OPTIMIZATION.value: """
+# Implementation Guide: Prompt Optimization
 
 ## Techniques
 
 ### 1. Remove redundant examples
 ```python
 # Before (verbose)
-prompt = "Examples:\\n1. Input: X, Output: Y\\n2. Input: A, Output: B\\n..."
+prompt = """
+Examples:
+1. Input: 'Hello world', Output: 'HELLO WORLD'
+2. Input: 'foo bar', Output: 'FOO BAR'
+3. Input: 'test case', Output: 'TEST CASE'
+Convert the following to uppercase: {text}
+"""
 
 # After (concise)
-prompt = "Task: Transform input to output. Format: JSON"
+prompt = "Uppercase: {text}"
 ```
 
-### 2. Use structured formats
+### 2. Use structured formats instead of natural language instructions
 ```python
 # Before
-prompt = "Please analyze the following and tell me..."
+prompt = "Please analyze the sentiment of the following text and tell me..."
 
 # After
-prompt = '{"task": "analyze", "input": "..."}'
+prompt = '{"task": "sentiment", "output": "positive|negative|neutral", "input": "..."}'
 ```
 
-### 3. Eliminate filler words
+### 3. Trim system prompts
 ```python
-# Before
-prompt = "I would like you to please help me understand..."
-
-# After
-prompt = "Explain: ..."
+# Audit your system prompt token count
+import tiktoken
+enc = tiktoken.get_encoding("cl100k_base")
+tokens = enc.encode(system_prompt)
+print(f"System prompt: {len(tokens)} tokens")
+# Target: under 500 tokens for most use cases
 ```
 
-### 4. Use abbreviations
+### 4. Use few-shot sparingly
 ```python
-# Before
-prompt = "Calculate the total sum of all values"
-
-# After
-prompt = "Sum values"
-```
-""",
-            RecommendationType.BATCHING.value: """
-# Implementation Guide: Request Batching
-
-## Python
-```python
-import asyncio
-
-async def batch_completions(prompts):
-    # Collect requests over 100ms window
-    await asyncio.sleep(0.1)
-
-    # Send as batch
-    tasks = [
-        openai.ChatCompletion.acreate(
-            model="gpt-3.5-turbo",
-            messages=[{"role": "user", "content": p}]
-        )
-        for p in prompts
-    ]
-
-    results = await asyncio.gather(*tasks)
-    return results
-
-# Usage
-prompts = collect_prompts_from_queue()
-results = await batch_completions(prompts)
-```
-
-## Node.js
-```javascript
-async function batchCompletions(prompts) {
-  // Wait 100ms to collect requests
-  await new Promise(resolve => setTimeout(resolve, 100));
-
-  // Send as batch
-  const promises = prompts.map(p =>
-    openai.createChatCompletion({
-      model: 'gpt-3.5-turbo',
-      messages: [{ role: 'user', content: p }]
-    })
-  );
-
-  return await Promise.all(promises);
-}
-```
-""",
-            RecommendationType.SEMANTIC_CACHING.value: """
-# Implementation Guide: Semantic Caching
-
-Semantic caching stores LLM responses and retrieves them for semantically similar
-(not just identical) prompts, dramatically increasing cache hit rates.
-
-## Python (with Redis + sentence-transformers)
-```python
-import redis
-import json
-import numpy as np
-from sentence_transformers import SentenceTransformer
-
-model = SentenceTransformer('all-MiniLM-L6-v2')
-cache = redis.Redis(host='localhost', port=6379)
-
-SIMILARITY_THRESHOLD = 0.92
-
-def semantic_cached_completion(prompt: str):
-    embedding = model.encode(prompt).tolist()
-
-    # Search stored embeddings for a close match
-    for key in cache.scan_iter("sem:*"):
-        entry = json.loads(cache.get(key))
-        stored_emb = np.array(entry["embedding"])
-        similarity = np.dot(embedding, stored_emb) / (
-            np.linalg.norm(embedding) * np.linalg.norm(stored_emb)
-        )
-        if similarity >= SIMILARITY_THRESHOLD:
-            return entry["response"]  # cache hit
-
-    # Cache miss — call the API
-    response = openai.ChatCompletion.create(
-        model="gpt-4", messages=[{"role": "user", "content": prompt}]
-    )
-    result = response.choices[0].message.content
-
-    # Store embedding + response
-    import hashlib, time
-    key = f"sem:{hashlib.sha256(prompt.encode()).hexdigest()}"
-    cache.setex(key, 86400, json.dumps({"embedding": embedding, "response": result}))
-
-    return result
-```
-
-## Node.js (with Redis + openai embeddings)
-```javascript
-import { createClient } from 'redis';
-import OpenAI from 'openai';
-
-const redis = createClient();
-const openai = new OpenAI();
-const THRESHOLD = 0.92;
-
-function cosineSimilarity(a, b) {
-  const dot = a.reduce((sum, v, i) => sum + v * b[i], 0);
-  const normA = Math.sqrt(a.reduce((s, v) => s + v * v, 0));
-  const normB = Math.sqrt(b.reduce((s, v) => s + v * v, 0));
-  return dot / (normA * normB);
-}
-
-async function semanticCachedCompletion(prompt) {
-  const { data } = await openai.embeddings.create({
-    model: 'text-embedding-3-small', input: prompt,
-  });
-  const embedding = data[0].embedding;
-
-  for await (const key of redis.scanIterator({ MATCH: 'sem:*' })) {
-    const entry = JSON.parse(await redis.get(key));
-    if (cosineSimilarity(embedding, entry.embedding) >= THRESHOLD) {
-      return entry.response;
-    }
-  }
-
-  const completion = await openai.chat.completions.create({
-    model: 'gpt-4', messages: [{ role: 'user', content: prompt }],
-  });
-  const result = completion.choices[0].message.content;
-
-  const key = `sem:${Date.now()}`;
-  await redis.setEx(key, 86400, JSON.stringify({ embedding, response: result }));
-  return result;
-}
+# One well-chosen example is usually enough
+# More examples → marginally better accuracy, but linear cost increase
 ```
 """,
         }
