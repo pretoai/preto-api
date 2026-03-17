@@ -165,6 +165,9 @@ class Settings(BaseSettings):
     # Sentry (optional)
     sentry_dsn: str = ""
 
+    # Pricing config
+    pricing_yaml_path: str = "../preto-proxy/configs/pricing.yaml"
+
     @property
     def is_production(self) -> bool:
         """Check if running in production."""
