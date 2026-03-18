@@ -83,7 +83,7 @@ async def get_current_workspace_details(
     summary="Update workspace",
     description="Update workspace details (admin+ only).",
 )
-@require_permission("workspace:write")
+@require_permission("workspace:update")
 async def update_current_workspace(
     request: WorkspaceUpdate,
     current_member: WorkspaceMember = Depends(get_current_member),

@@ -383,13 +383,13 @@ model before switching, as embeddings from different models are not compatible.
 ### 1. Remove redundant examples
 ```python
 # Before (verbose)
-prompt = """
-Examples:
-1. Input: 'Hello world', Output: 'HELLO WORLD'
-2. Input: 'foo bar', Output: 'FOO BAR'
-3. Input: 'test case', Output: 'TEST CASE'
-Convert the following to uppercase: {text}
-"""
+prompt = (
+    "Examples:\n"
+    "1. Input: 'Hello world', Output: 'HELLO WORLD'\n"
+    "2. Input: 'foo bar', Output: 'FOO BAR'\n"
+    "3. Input: 'test case', Output: 'TEST CASE'\n"
+    "Convert the following to uppercase: {text}"
+)
 
 # After (concise)
 prompt = "Uppercase: {text}"

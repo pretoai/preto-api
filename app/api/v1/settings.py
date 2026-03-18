@@ -53,7 +53,7 @@ async def get_privacy_settings(
     summary="Update privacy settings (Gap #3)",
     description="Update privacy settings. Disabling logging queues retroactive deletion of existing data within 24h.",
 )
-@require_permission("settings:write")
+@require_permission("settings:update")
 async def update_privacy_settings(
     request: PrivacySettingsUpdate,
     current_member: WorkspaceMember = Depends(get_current_member),
@@ -107,7 +107,7 @@ async def get_general_settings(
     summary="Update general settings",
     description="Update general workspace settings.",
 )
-@require_permission("settings:write")
+@require_permission("settings:update")
 async def update_general_settings(
     request: GeneralSettingsUpdate,
     current_member: WorkspaceMember = Depends(get_current_member),
@@ -139,7 +139,7 @@ async def update_general_settings(
     summary="Export all data (Gap #5 - GDPR)",
     description="Queue data export for GDPR compliance. Export sent via email within 1 hour.",
 )
-@require_permission("settings:write")
+@require_permission("settings:update")
 async def export_all_data(
     request: DataExportRequest,
     current_member: WorkspaceMember = Depends(get_current_member),
@@ -226,7 +226,7 @@ async def get_budget_settings(
     response_model=BudgetSettingsResponse,
     summary="Update budget enforcement settings",
 )
-@require_permission("settings:write")
+@require_permission("settings:update")
 async def update_budget_settings(
     request: UpdateBudgetRequest,
     current_member: WorkspaceMember = Depends(get_current_member),
@@ -237,7 +237,6 @@ async def update_budget_settings(
     workspace.budget_enforcement_mode = request.enforcement_mode
     workspace.monthly_spend_cap = request.monthly_spend_cap
     await db.commit()
-    await db.refresh(workspace)
 
     redis_client = await get_redis()
     spend = await _get_monthly_spend(redis_client, workspace.id)
