@@ -420,6 +420,258 @@ print(f"System prompt: {len(tokens)} tokens")
 # More examples → marginally better accuracy, but linear cost increase
 ```
 """,
+            RecommendationType.RETRY_STORM.value: """
+# Implementation Guide: Retry Storm Mitigation
+
+## Python (rate limiting with semaphore)
+```python
+import asyncio
+from openai import RateLimitError
+
+_semaphore = asyncio.Semaphore(5)  # Limit concurrent requests
+
+async def rate_limited_completion(prompt: str, model: str = "gpt-4o"):
+    async with _semaphore:
+        for attempt in range(5):
+            try:
+                return await openai.chat.completions.create(
+                    model=model,
+                    messages=[{"role": "user", "content": prompt}],
+                )
+            except RateLimitError:
+                wait = (2 ** attempt) + random.uniform(0, 1)
+                await asyncio.sleep(wait)
+        raise Exception("Max retries exceeded")
+```
+
+## Add a fallback provider
+```python
+async def completion_with_fallback(prompt: str):
+    try:
+        return await openai_client.chat.completions.create(...)
+    except RateLimitError:
+        return await anthropic_client.messages.create(...)
+```
+""",
+            RecommendationType.TOKEN_WASTE.value: """
+# Implementation Guide: Reduce Token Waste
+
+## Audit your prompts
+```python
+import tiktoken
+enc = tiktoken.get_encoding("cl100k_base")
+
+# Measure input/output ratio
+input_tokens = len(enc.encode(prompt))
+output_tokens = len(enc.encode(response))
+print(f"Ratio: {input_tokens}:{output_tokens} = {input_tokens/output_tokens:.0f}:1")
+```
+
+## Techniques to reduce input tokens
+```python
+# 1. Remove verbose instructions
+# Before: "Please carefully analyze the following text and provide..."
+# After: "Analyze:"
+
+# 2. Use structured input instead of prose
+prompt = json.dumps({"task": "classify", "text": text, "labels": ["pos", "neg"]})
+
+# 3. Summarize context before sending
+summary = await get_summary(long_document)
+response = await openai.chat.completions.create(
+    model="gpt-4o",
+    messages=[{"role": "user", "content": f"Based on: {summary}\nQuestion: {question}"}],
+)
+```
+""",
+            RecommendationType.OFF_PEAK_BATCH.value: """
+# Implementation Guide: Batch API for Automated Workloads
+
+## OpenAI Batch API (50% discount)
+```python
+import openai
+
+# Create a batch file
+batch_requests = [
+    {"custom_id": f"req-{i}", "method": "POST", "url": "/v1/chat/completions",
+     "body": {"model": "gpt-4o", "messages": [{"role": "user", "content": prompt}]}}
+    for i, prompt in enumerate(prompts)
+]
+
+# Upload and submit batch
+batch_file = openai.files.create(file=jsonl_bytes, purpose="batch")
+batch = openai.batches.create(input_file_id=batch_file.id, endpoint="/v1/chat/completions",
+                               completion_window="24h")
+
+# Poll for completion
+result = openai.batches.retrieve(batch.id)
+```
+""",
+            RecommendationType.MODEL_VERSION_LAG.value: """
+# Implementation Guide: Upgrade Deprecated Models
+
+## Simple model replacement
+```python
+# Before
+response = openai.chat.completions.create(model="gpt-4-0613", ...)
+
+# After — drop-in replacement with better performance
+response = openai.chat.completions.create(model="gpt-4o", ...)
+```
+
+## Gradual migration with A/B testing
+```python
+import random
+
+def get_model(use_new: bool = None):
+    if use_new is None:
+        use_new = random.random() < 0.5  # 50/50 split
+    return "gpt-4o" if use_new else "gpt-4-0613"
+```
+
+**Note:** Deprecated models may be removed without notice. Migrate promptly.
+""",
+            RecommendationType.CONTEXT_WINDOW_WASTE.value: """
+# Implementation Guide: Reduce Context Window Waste
+
+## Switch to a smaller-context model
+```python
+# Before: paying for 128k context but using <10%
+response = openai.chat.completions.create(model="gpt-4-turbo", ...)
+
+# After: use standard model (cheaper per-token pricing)
+response = openai.chat.completions.create(model="gpt-4o-mini", ...)
+```
+
+## Dynamic model selection based on input size
+```python
+import tiktoken
+enc = tiktoken.get_encoding("cl100k_base")
+
+def select_model(prompt: str) -> str:
+    token_count = len(enc.encode(prompt))
+    if token_count > 16000:
+        return "gpt-4-turbo"  # Large context needed
+    return "gpt-4o-mini"      # Standard context sufficient
+```
+""",
+            RecommendationType.STREAMING_WASTE.value: """
+# Implementation Guide: Disable Unnecessary Streaming
+
+## Non-streaming request (faster for short outputs)
+```python
+# Before: streaming enabled for all requests
+response = openai.chat.completions.create(
+    model="gpt-4o", messages=messages, stream=True
+)
+
+# After: disable streaming for non-interactive use cases
+response = openai.chat.completions.create(
+    model="gpt-4o", messages=messages, stream=False
+)
+result = response.choices[0].message.content
+```
+
+## Conditional streaming
+```python
+def completion(prompt: str, interactive: bool = False):
+    return openai.chat.completions.create(
+        model="gpt-4o",
+        messages=[{"role": "user", "content": prompt}],
+        stream=interactive,  # Only stream for user-facing responses
+    )
+```
+""",
+            RecommendationType.CROSS_PROVIDER_SAVINGS.value: """
+# Implementation Guide: Cross-Provider Migration
+
+## Abstract your LLM calls
+```python
+from litellm import completion  # or use your own abstraction
+
+# Unified interface across providers
+response = completion(
+    model="anthropic/claude-3-5-sonnet-20241022",  # Was: openai/gpt-4o
+    messages=[{"role": "user", "content": prompt}],
+)
+```
+
+## Provider-agnostic wrapper
+```python
+class LLMClient:
+    def __init__(self, provider: str = "openai"):
+        self.provider = provider
+
+    async def complete(self, prompt: str) -> str:
+        if self.provider == "anthropic":
+            resp = await anthropic.messages.create(model="claude-3-5-sonnet", ...)
+            return resp.content[0].text
+        else:
+            resp = await openai.chat.completions.create(model="gpt-4o", ...)
+            return resp.choices[0].message.content
+```
+""",
+            RecommendationType.PROMPT_TEMPLATE_DEDUP.value: """
+# Implementation Guide: Consolidate Prompt Templates
+
+## Identify and unify templates
+```python
+# Before: multiple similar templates
+template_v1 = "Summarize this text: {text}"
+template_v2 = "Please summarize the following text: {text}"
+template_v3 = "Provide a summary of: {text}"
+
+# After: single canonical template
+SUMMARIZE_TEMPLATE = "Summarize: {text}"
+```
+
+## Add caching for unified templates
+```python
+import hashlib, redis
+
+cache = redis.Redis()
+
+def cached_completion(template: str, **kwargs) -> str:
+    prompt = template.format(**kwargs)
+    key = f"llm:{hashlib.sha256(prompt.encode()).hexdigest()}"
+    cached = cache.get(key)
+    if cached:
+        return cached.decode()
+    result = openai.chat.completions.create(...)
+    cache.setex(key, 3600, result)
+    return result
+```
+""",
+            RecommendationType.EMBEDDING_DIMENSION_REDUCTION.value: """
+# Implementation Guide: Switch to Smaller Embedding Model
+
+## Direct replacement
+```python
+# Before: text-embedding-3-large ($0.13/1M tokens, 3072 dimensions)
+response = openai.embeddings.create(
+    model="text-embedding-3-large",
+    input=text,
+)
+
+# After: text-embedding-3-small ($0.02/1M tokens, 1536 dimensions)
+response = openai.embeddings.create(
+    model="text-embedding-3-small",
+    input=text,
+)
+```
+
+## With dimension reduction (if you need compatibility)
+```python
+# text-embedding-3-large supports native dimension reduction
+response = openai.embeddings.create(
+    model="text-embedding-3-large",
+    input=text,
+    dimensions=256,  # Reduce from 3072 to 256
+)
+```
+
+**Note:** You must re-embed all existing vectors when switching models.
+""",
         }
 
         return guides.get(recommendation_type, "Implementation guide not available.")

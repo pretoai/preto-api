@@ -14,6 +14,16 @@ class CheckoutRequest(BaseModel):
     plan: str  # "pro" | "business" | "scale"
 
 
+class ContactRequest(BaseModel):
+    """Request to submit a pricing inquiry."""
+
+    name: str
+    email: str
+    company: str
+    plan: str  # "pro" | "business" | "scale"
+    message: str = ""
+
+
 class DowngradeRequest(BaseModel):
     """Request to schedule a plan downgrade."""
 

@@ -66,6 +66,9 @@ dependencies = [
 
     # ML / NLP (TF-IDF semantic clustering for recommendations)
     "scikit-learn>=1.4.0",
+    "statsforecast>=1.7.0",
+    "numpy>=1.24.0",
+    "pandas>=2.0.0",
 
     #Payments
     "razorpay>=2.0.1"

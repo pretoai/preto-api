@@ -22,15 +22,23 @@ class KeyService:
         created_by_user_id: int,
         name: str,
         description: str | None = None,
+        monthly_budget_usd: float | None = None,
+        tpm_limit: int | None = None,
+        rpm_limit: int | None = None,
+        allowed_models: list[str] | None = None,
     ) -> str:
         """
-        Create new API key for workspace (Gap #11).
+        Create new API key for workspace (Gap #11, enhanced WS9).
 
         Args:
             workspace_id: Workspace ID
             created_by_user_id: User ID creating the key
             name: Key name
             description: Optional key description
+            monthly_budget_usd: Per-key monthly budget in USD (WS9)
+            tpm_limit: Per-key tokens per minute limit (WS9)
+            rpm_limit: Per-key requests per minute limit (WS9)
+            allowed_models: List of allowed model names (WS9)
 
         Returns:
             Full API key (only shown once)
@@ -53,7 +61,7 @@ class KeyService:
         # Generate API key
         full_key, prefix, key_hash, hint = generate_api_key()
 
-        # Store key
+        # Store key with enhanced fields
         await self.key_repo.create(
             workspace_id=workspace_id,
             created_by_user_id=created_by_user_id,
@@ -62,6 +70,10 @@ class KeyService:
             key_prefix=prefix,
             key_hash=key_hash,
             hint=hint,
+            monthly_budget_usd=monthly_budget_usd,
+            tpm_limit=tpm_limit,
+            rpm_limit=rpm_limit,
+            allowed_models=allowed_models,
         )
 
         return full_key

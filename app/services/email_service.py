@@ -39,11 +39,36 @@ class EmailService:
             html_body: HTML email body
             text_body: Optional plain text body
         """
-        if settings.email_provider == "smtp":
+        if settings.email_provider == "sendgrid":
+            await self._send_sendgrid(to_email, subject, html_body, text_body)
+        elif settings.email_provider == "smtp":
             await self._send_smtp(to_email, subject, html_body, text_body)
-        # Other providers (SendGrid, Mailgun) will be added as needed
         else:
             print(f"[EMAIL] Would send to {to_email}: {subject}")
+
+    async def _send_sendgrid(
+        self,
+        to_email: str,
+        subject: str,
+        html_body: str,
+        text_body: str | None = None,
+    ) -> None:
+        """Send email via SendGrid API."""
+        from sendgrid import SendGridAPIClient
+        from sendgrid.helpers.mail import Mail
+
+        message = Mail(
+            from_email=(self.from_email, self.from_name),
+            to_emails=to_email,
+            subject=subject,
+            html_content=html_body,
+        )
+        if text_body:
+            message.plain_text_content = text_body
+
+        sg = SendGridAPIClient(settings.sendgrid_api_key)
+        response = sg.send(message)
+        print(f"[EMAIL] SendGrid sent to {to_email}: {subject} (status={response.status_code})")
 
     async def _send_smtp(
         self,
@@ -165,5 +190,52 @@ class EmailService:
         await self.send_email(
             to_email=to_email,
             subject=f"You've been invited to {workspace_name} - Preto.ai",
+            html_body=html_body,
+        )
+
+    async def send_welcome_email(
+        self,
+        to_email: str,
+        name: str,
+        workspace_name: str,
+        dashboard_url: str = "https://app.preto.ai/dashboard",
+        docs_url: str = "https://docs.preto.ai",
+    ) -> None:
+        """Send welcome email after successful registration."""
+        template = jinja_env.get_template("welcome.html")
+        html_body = template.render(
+            name=name,
+            workspace_name=workspace_name,
+            dashboard_url=dashboard_url,
+            docs_url=docs_url,
+        )
+
+        await self.send_email(
+            to_email=to_email,
+            subject=f"Welcome to Preto.ai, {name}!",
+            html_body=html_body,
+        )
+
+    async def send_contact_request_email(
+        self,
+        name: str,
+        email: str,
+        company: str,
+        plan: str,
+        message: str = "",
+    ) -> None:
+        """Send pricing inquiry notification to internal team."""
+        template = jinja_env.get_template("contact_request.html")
+        html_body = template.render(
+            name=name,
+            email=email,
+            company=company,
+            plan=plan,
+            message=message,
+        )
+
+        await self.send_email(
+            to_email="gaurav@preto.ai",
+            subject=f"Pricing inquiry from {name} at {company} - {plan.title()} plan",
             html_body=html_body,
         )

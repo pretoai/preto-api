@@ -14,6 +14,7 @@ from app.schemas.billing import (
     BillingInfoResponse,
     CheckoutRequest,
     CheckoutResponse,
+    ContactRequest,
     DowngradeRequest,
     DowngradeResponse,
     StripeWebhookResponse,
@@ -22,6 +23,73 @@ from app.schemas.billing import (
 from app.services.billing_service import BillingService
 
 router = APIRouter(prefix="/billing", tags=["billing"])
+
+
+# ---------------------------------------------------------------------------
+# GET /billing/plans — plan pricing (public, no auth required)
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/plans",
+    summary="Get available plans and pricing",
+)
+async def get_plans(country: str = "") -> dict:
+    """Return plan configurations. Country determines currency and checkout availability."""
+    from app.core.plans import PLAN_CONFIGS
+
+    is_india = country.upper() == "IN"
+    currency = "INR" if is_india else "USD"
+
+    plans = []
+    for tier, cfg in PLAN_CONFIGS.items():
+        price = cfg.price_inr_monthly if is_india else cfg.price_usd_monthly
+        plans.append({
+            "tier": tier.value,
+            "name": cfg.display_name,
+            "price": price,
+            "max_requests": cfg.max_requests,
+            "max_members": cfg.max_members,
+            "data_retention_days": cfg.data_retention_days,
+            "support_level": cfg.support_level,
+        })
+
+    return {
+        "currency": currency,
+        "checkout_enabled": is_india,
+        "plans": plans,
+    }
+
+
+# ---------------------------------------------------------------------------
+# POST /billing/contact — pricing inquiry from non-India users
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/contact",
+    summary="Submit pricing inquiry",
+)
+async def submit_contact_request(request: ContactRequest) -> dict:
+    """Send a pricing inquiry email to the internal team."""
+    from app.services.email_service import EmailService
+
+    email_service = EmailService()
+    try:
+        await email_service.send_contact_request_email(
+            name=request.name,
+            email=request.email,
+            company=request.company,
+            plan=request.plan,
+            message=request.message,
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to send contact request: {e}",
+        )
+
+    return {"status": "sent", "message": "We'll reach out to you shortly."}
 
 
 # ---------------------------------------------------------------------------

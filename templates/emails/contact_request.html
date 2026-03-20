@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>New Pricing Inquiry</title>
+</head>
+<body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background-color:#f4f4f5;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 20px;">
+    <tr>
+      <td align="center">
+        <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;">
+          <!-- Header -->
+          <tr>
+            <td style="background:#18181b;padding:24px 40px;">
+              <h1 style="margin:0;color:#ffffff;font-size:20px;">New Pricing Inquiry</h1>
+            </td>
+          </tr>
+          <!-- Body -->
+          <tr>
+            <td style="padding:32px 40px;">
+              <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+                <tr>
+                  <td style="padding:8px 0;color:#71717a;font-size:14px;width:120px;vertical-align:top;">Name</td>
+                  <td style="padding:8px 0;color:#18181b;font-size:14px;">{{ name }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:8px 0;color:#71717a;font-size:14px;vertical-align:top;">Email</td>
+                  <td style="padding:8px 0;color:#18181b;font-size:14px;">{{ email }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:8px 0;color:#71717a;font-size:14px;vertical-align:top;">Company</td>
+                  <td style="padding:8px 0;color:#18181b;font-size:14px;">{{ company }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:8px 0;color:#71717a;font-size:14px;vertical-align:top;">Plan Interest</td>
+                  <td style="padding:8px 0;color:#18181b;font-size:14px;">{{ plan }}</td>
+                </tr>
+                {% if message %}
+                <tr>
+                  <td style="padding:8px 0;color:#71717a;font-size:14px;vertical-align:top;">Message</td>
+                  <td style="padding:8px 0;color:#18181b;font-size:14px;">{{ message }}</td>
+                </tr>
+                {% endif %}
+              </table>
+
+              <a href="mailto:{{ email }}" style="display:inline-block;padding:12px 24px;background:#18181b;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;font-size:14px;">Reply to {{ name }}</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

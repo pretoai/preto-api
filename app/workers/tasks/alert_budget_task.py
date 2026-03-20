@@ -68,6 +68,13 @@ async def _check_budget_alerts() -> dict:
                     )
                     alerts_fired += 1
 
+                    # Dispatch notifications to configured channels
+                    from app.workers.tasks.dispatch_notification_task import (
+                        dispatch_notification_task,
+                    )
+
+                    dispatch_notification_task.delay(rule.id, event_data)
+
             except Exception as e:
                 print(f"Error evaluating alert rule {rule.id}: {e}")
 

@@ -1,5 +1,6 @@
 """Settings endpoints with data export and privacy (Gaps #3, #5)."""
 
+import json
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -245,3 +246,142 @@ async def update_budget_settings(
         monthly_spend_cap=workspace.monthly_spend_cap,
         current_month_spend_usd=spend,
     )
+
+
+# Cache Settings (WS7)
+
+
+class CacheSettingsResponse(BaseModel):
+    enabled: bool = False
+    ttl_seconds: int = 3600
+    max_entry_size_bytes: int = 1_048_576
+    excluded_models: list[str] = []
+    semantic_enabled: bool = False
+    similarity_threshold: float = 0.95
+
+
+class UpdateCacheRequest(BaseModel):
+    enabled: bool | None = None
+    ttl_seconds: int | None = None
+    max_entry_size_bytes: int | None = None
+    excluded_models: list[str] | None = None
+    semantic_enabled: bool | None = None
+    similarity_threshold: float | None = None
+
+
+_CACHE_CONFIG_KEY = "ws:{ws_id}:cache_config"
+
+
+async def _get_cache_config(redis_client: object, workspace_id: int) -> dict:
+    """Read cache config from Redis."""
+    key = _CACHE_CONFIG_KEY.format(ws_id=workspace_id)
+    raw = await redis_client.get(key)  # type: ignore[attr-defined]
+    if raw:
+        try:
+            return json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            pass
+    return CacheSettingsResponse().model_dump()
+
+
+@router.get(
+    "/cache",
+    response_model=CacheSettingsResponse,
+    summary="Get cache settings",
+)
+@require_permission("settings:read")
+async def get_cache_settings(
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+) -> CacheSettingsResponse:
+    """Get current cache configuration."""
+    redis_client = await get_redis()
+    config = await _get_cache_config(redis_client, workspace.id)
+    return CacheSettingsResponse(**config)
+
+
+@router.put(
+    "/cache",
+    response_model=CacheSettingsResponse,
+    summary="Update cache settings",
+)
+@require_permission("settings:update")
+async def update_cache_settings(
+    request: UpdateCacheRequest,
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+) -> CacheSettingsResponse:
+    """Update cache configuration. Stored in Redis for proxy consumption."""
+    redis_client = await get_redis()
+    config = await _get_cache_config(redis_client, workspace.id)
+
+    updates = request.model_dump(exclude_none=True)
+    config.update(updates)
+
+    key = _CACHE_CONFIG_KEY.format(ws_id=workspace.id)
+    await redis_client.set(key, json.dumps(config))  # type: ignore[attr-defined]
+
+    return CacheSettingsResponse(**config)
+
+
+class CacheStatsResponse(BaseModel):
+    total_requests: int = 0
+    cache_hits: int = 0
+    cache_misses: int = 0
+    hit_rate: float = 0.0
+    estimated_savings_usd: float = 0.0
+
+
+@router.get(
+    "/cache/stats",
+    response_model=CacheStatsResponse,
+    summary="Get cache statistics",
+)
+@require_permission("settings:read")
+async def get_cache_stats(
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+) -> CacheStatsResponse:
+    """Get cache hit/miss statistics from ClickHouse."""
+    from app.core.clickhouse import get_clickhouse
+
+    try:
+        ch = await get_clickhouse()
+        result = await ch.execute(
+            """
+            SELECT
+                count(*) as total,
+                countIf(cache_hit = true) as hits
+            FROM llm_requests
+            WHERE workspace_id = %(ws_id)s
+              AND timestamp >= now() - INTERVAL 30 DAY
+            """,
+            {"ws_id": workspace.id},
+        )
+        row = result[0] if result else (0, 0)
+        total = int(row[0])
+        hits = int(row[1])
+        misses = total - hits
+        hit_rate = hits / total if total > 0 else 0.0
+
+        # Estimate savings: average cost per request * cache hits
+        cost_result = await ch.execute(
+            """
+            SELECT avg(cost_usd) FROM llm_requests
+            WHERE workspace_id = %(ws_id)s
+              AND timestamp >= now() - INTERVAL 30 DAY
+              AND cache_hit = false
+            """,
+            {"ws_id": workspace.id},
+        )
+        avg_cost = float(cost_result[0][0]) if cost_result and cost_result[0][0] else 0.0
+
+        return CacheStatsResponse(
+            total_requests=total,
+            cache_hits=hits,
+            cache_misses=misses,
+            hit_rate=round(hit_rate, 4),
+            estimated_savings_usd=round(avg_cost * hits, 2),
+        )
+    except Exception:
+        return CacheStatsResponse()
