@@ -10,6 +10,7 @@ from app.api.deps import get_current_member, get_current_workspace, get_db
 from app.core.permissions import require_permission
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
+from app.config import settings
 from app.schemas.billing import (
     BillingInfoResponse,
     CheckoutRequest,
@@ -33,6 +34,7 @@ router = APIRouter(prefix="/billing", tags=["billing"])
 @router.get(
     "/plans",
     summary="Get available plans and pricing",
+    description="Returns plan tiers with pricing and limits. Pass ?country=IN to get INR pricing with Razorpay checkout enabled.",
 )
 async def get_plans(country: str = "") -> dict:
     """Return plan configurations. Country determines currency and checkout availability."""
@@ -69,6 +71,7 @@ async def get_plans(country: str = "") -> dict:
 @router.post(
     "/contact",
     summary="Submit pricing inquiry",
+    description="Submit a contact request for pricing. Sends an email to the sales team.",
 )
 async def submit_contact_request(request: ContactRequest) -> dict:
     """Send a pricing inquiry email to the internal team."""

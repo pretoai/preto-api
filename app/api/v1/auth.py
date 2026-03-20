@@ -86,6 +86,16 @@ async def signup(
             verification_url=verification_url,
         )
 
+        # Send welcome email
+        try:
+            await email_service.send_welcome_email(
+                to_email=user.email,
+                name=user.name,
+                workspace_name=workspace.name,
+            )
+        except Exception:
+            pass  # Don't fail signup if welcome email fails
+
         # New users always start with onboarding
         redirect_url = "/onboarding/connect"
 
@@ -387,6 +397,18 @@ async def google_oauth_callback(
     onboarding_status = await onboarding_service.get_onboarding_status(workspace.id)
     redirect_url = "/dashboard" if onboarding_status["is_complete"] else "/onboarding/connect"
 
+    # Send welcome email for new OAuth users
+    if not onboarding_status["is_complete"]:
+        try:
+            email_service = EmailService()
+            await email_service.send_welcome_email(
+                to_email=user.email,
+                name=user.name,
+                workspace_name=workspace.name,
+            )
+        except Exception:
+            pass  # Don't fail OAuth flow if welcome email fails
+
     return OAuthCallbackResponse(
         access_token=access_token,
         refresh_token=refresh_token_str,
@@ -484,6 +506,18 @@ async def github_oauth_callback(
     onboarding_service = OnboardingService(db)
     onboarding_status = await onboarding_service.get_onboarding_status(workspace.id)
     redirect_url = "/dashboard" if onboarding_status["is_complete"] else "/onboarding/connect"
+
+    # Send welcome email for new OAuth users
+    if not onboarding_status["is_complete"]:
+        try:
+            email_service = EmailService()
+            await email_service.send_welcome_email(
+                to_email=user.email,
+                name=user.name,
+                workspace_name=workspace.name,
+            )
+        except Exception:
+            pass  # Don't fail OAuth flow if welcome email fails
 
     return OAuthCallbackResponse(
         access_token=access_token,
