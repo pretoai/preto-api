@@ -129,7 +129,12 @@ class LogService:
             total_cost_cents,
             status,
             latency_ms,
-            '' as metadata
+            '' as metadata,
+            model_requested,
+            model_routed,
+            routing_applied,
+            routing_reason,
+            routing_confidence
         FROM llm_requests
         WHERE {where_clause}
         ORDER BY timestamp DESC
@@ -159,6 +164,11 @@ class LogService:
                 status,
                 latency_ms,
                 metadata,
+                model_requested,
+                model_routed,
+                routing_applied,
+                routing_reason,
+                routing_confidence,
             ) = row
 
             # Privacy enforcement (Gap #3 - respect log_prompts_and_completions setting)
@@ -182,6 +192,11 @@ class LogService:
                     "status_code": status,
                     "latency_ms": latency_ms,
                     "metadata": metadata,
+                    "model_requested": model_requested or None,
+                    "model_routed": model_routed or None,
+                    "routing_applied": bool(routing_applied),
+                    "routing_reason": routing_reason or None,
+                    "routing_confidence": float(routing_confidence) if routing_confidence else None,
                 }
             )
 
@@ -221,7 +236,12 @@ class LogService:
             latency_ms,
             '' as metadata,
             provider,
-            '' as provider_request_id
+            '' as provider_request_id,
+            model_requested,
+            model_routed,
+            routing_applied,
+            routing_reason,
+            routing_confidence
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
           AND request_id = {request_id:String}
@@ -256,6 +276,11 @@ class LogService:
             metadata,
             provider,
             provider_request_id,
+            model_requested,
+            model_routed,
+            routing_applied,
+            routing_reason,
+            routing_confidence,
         ) = row
 
         # Privacy enforcement
@@ -280,6 +305,11 @@ class LogService:
             "metadata": metadata,
             "provider": provider,
             "provider_request_id": provider_request_id,
+            "model_requested": model_requested or None,
+            "model_routed": model_routed or None,
+            "routing_applied": bool(routing_applied),
+            "routing_reason": routing_reason or None,
+            "routing_confidence": float(routing_confidence) if routing_confidence else None,
         }
 
     async def export_request_logs(
