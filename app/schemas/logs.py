@@ -22,6 +22,11 @@ class RequestLogResponse(BaseModel):
     status_code: int
     latency_ms: int
     metadata: str | None
+    model_requested: str | None = None
+    model_routed: str | None = None
+    routing_applied: bool = False
+    routing_reason: str | None = None
+    routing_confidence: float | None = None
 
 
 class RequestLogDetailResponse(RequestLogResponse):

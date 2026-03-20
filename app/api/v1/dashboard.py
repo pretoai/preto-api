@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_current_workspace, get_db
+from app.core.clickhouse import get_clickhouse_client
 from app.models.savings import DailySavings
 from app.models.user import User
 from app.models.workspace import Workspace
@@ -179,6 +180,7 @@ class SavingsSummary(BaseModel):
     routing_usd: float
     caching_usd: float
     recommendation_usd: float
+    routed_requests_today: int = 0
     last_updated: date | None
 
 
@@ -225,12 +227,30 @@ async def get_savings_summary(
     )
     this_month = month_result.scalar_one()
 
+    # Routed requests today from ClickHouse
+    routed_today = 0
+    try:
+        ch_client = get_clickhouse_client()
+        ch_result = ch_client.query(
+            """
+            SELECT count(*) FROM llm_requests
+            WHERE workspace_id = {wid:UInt32}
+              AND routing_applied = true
+              AND toDate(timestamp) = today()
+            """,
+            parameters={"wid": workspace.id},
+        )
+        routed_today = ch_result.first_row[0] if ch_result.row_count > 0 else 0
+    except Exception:
+        pass
+
     return SavingsSummary(
         total_usd=float(all_time.total),
         this_month_usd=float(this_month),
         routing_usd=float(all_time.routing),
         caching_usd=float(all_time.caching),
         recommendation_usd=float(all_time.recommendation),
+        routed_requests_today=routed_today,
         last_updated=all_time.last_updated,
     )
 
