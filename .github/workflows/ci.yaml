@@ -77,12 +77,18 @@ jobs:
       - name: Run migrations
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/preto_test
+          SECRET_KEY: ci-test-secret-key-not-for-prod
+          JWT_SECRET_KEY: ci-test-jwt-secret-key-32char00
+          AES_ENCRYPTION_KEY: ci-test-aes-encryption-key-32ch
         run: uv run alembic upgrade head
 
       - name: Run tests
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/preto_test
           REDIS_URL: redis://localhost:6379/0
+          SECRET_KEY: ci-test-secret-key-not-for-prod
+          JWT_SECRET_KEY: ci-test-jwt-secret-key-32char00
+          AES_ENCRYPTION_KEY: ci-test-aes-encryption-key-32ch
           TESTING: true
         run: uv run pytest tests/ -v --cov=app --cov-report=xml --cov-report=term
 
