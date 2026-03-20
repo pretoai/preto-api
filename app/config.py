@@ -132,7 +132,7 @@ class Settings(BaseSettings):
 
     # Billing general
     default_payment_provider: str = "razorpay"
-    billing_currency: str = "USD"
+    billing_currency: str = "INR"
     frontend_billing_success_url: str = "https://app.preto.ai/settings/billing?status=success"
     frontend_billing_cancel_url: str = "https://app.preto.ai/settings/billing?status=cancelled"
 

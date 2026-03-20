@@ -15,7 +15,7 @@ class CheckoutRequest(BaseModel):
 
 
 class ContactRequest(BaseModel):
-    """Request to submit a pricing inquiry."""
+    """Request from a non-India user to get pricing info."""
 
     name: str
     email: str
