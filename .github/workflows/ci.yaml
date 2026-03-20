@@ -22,7 +22,7 @@ jobs:
         run: curl -LsSf https://astral.sh/uv/install.sh | sh
 
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --extra dev
 
       - name: Run ruff linter
         run: uv run ruff check .
@@ -72,17 +72,23 @@ jobs:
         run: curl -LsSf https://astral.sh/uv/install.sh | sh
 
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --extra dev
 
       - name: Run migrations
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/preto_test
+          SECRET_KEY: ci-test-secret-key-not-for-production
+          JWT_SECRET_KEY: ci-test-jwt-secret-key-not-for-prod
+          AES_ENCRYPTION_KEY: ci-test-aes-encryption-key-not-prod
         run: uv run alembic upgrade head
 
       - name: Run tests
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/preto_test
           REDIS_URL: redis://localhost:6379/0
+          SECRET_KEY: ci-test-secret-key-not-for-production
+          JWT_SECRET_KEY: ci-test-jwt-secret-key-not-for-prod
+          AES_ENCRYPTION_KEY: ci-test-aes-encryption-key-not-prod
           TESTING: true
         run: uv run pytest tests/ -v --cov=app --cov-report=xml --cov-report=term
 

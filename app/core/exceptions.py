@@ -111,3 +111,25 @@ class InvalidTokenException(HTTPException):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=detail,
         )
+
+
+class BillingError(HTTPException):
+    """Exception raised for billing-related errors (e.g., checkout failure)."""
+
+    def __init__(self, detail: str = "Billing error"):
+        """Initialize exception."""
+        super().__init__(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=detail,
+        )
+
+
+class PaymentProviderError(HTTPException):
+    """Exception raised when payment provider (Razorpay/Stripe) returns an error."""
+
+    def __init__(self, detail: str = "Payment provider error"):
+        """Initialize exception."""
+        super().__init__(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=detail,
+        )

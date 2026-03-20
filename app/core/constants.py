@@ -50,12 +50,11 @@ class InviteStatus(StrEnum):
 class RecommendationType(StrEnum):
     """Recommendation types."""
 
-    CONTEXT_OPTIMIZATION = "context_optimization"
     MODEL_DOWNGRADE = "model_downgrade"
-    CACHING = "caching"
-    PROMPT_COMPRESSION = "prompt_compression"
-    BATCHING = "batching"
-    SEMANTIC_CACHING = "semantic_caching"
+    DUPLICATE_CACHING = "duplicate_caching"
+    RATE_LIMIT_WASTE = "rate_limit_waste"
+    CHEAPER_EMBEDDINGS = "cheaper_embeddings"
+    PROMPT_OPTIMIZATION = "prompt_optimization"
 
 
 class RecommendationStatus(StrEnum):
@@ -119,7 +118,6 @@ PLAN_LIMITS = {
         "alert_channels": [AlertChannel.EMAIL],
         "data_retention_days": 30,
         "recommendation_types": [
-            RecommendationType.CONTEXT_OPTIMIZATION,
             RecommendationType.MODEL_DOWNGRADE,
         ],
         "features": {
@@ -136,10 +134,9 @@ PLAN_LIMITS = {
         "alert_channels": [AlertChannel.EMAIL, AlertChannel.SLACK],
         "data_retention_days": 90,
         "recommendation_types": [
-            RecommendationType.CONTEXT_OPTIMIZATION,
             RecommendationType.MODEL_DOWNGRADE,
-            RecommendationType.CACHING,
-            RecommendationType.PROMPT_COMPRESSION,
+            RecommendationType.DUPLICATE_CACHING,
+            RecommendationType.PROMPT_OPTIMIZATION,
         ],
         "features": {
             "custom_provider_keys": True,
@@ -155,11 +152,10 @@ PLAN_LIMITS = {
         "alert_channels": [AlertChannel.EMAIL, AlertChannel.SLACK, AlertChannel.WEBHOOK],
         "data_retention_days": 365,
         "recommendation_types": [
-            RecommendationType.CONTEXT_OPTIMIZATION,
             RecommendationType.MODEL_DOWNGRADE,
-            RecommendationType.CACHING,
-            RecommendationType.PROMPT_COMPRESSION,
-            RecommendationType.BATCHING,
+            RecommendationType.DUPLICATE_CACHING,
+            RecommendationType.PROMPT_OPTIMIZATION,
+            RecommendationType.CHEAPER_EMBEDDINGS,
         ],
         "features": {
             "custom_provider_keys": True,
@@ -175,12 +171,11 @@ PLAN_LIMITS = {
         "alert_channels": [AlertChannel.EMAIL, AlertChannel.SLACK, AlertChannel.WEBHOOK],
         "data_retention_days": 730,  # 2 years
         "recommendation_types": [
-            RecommendationType.CONTEXT_OPTIMIZATION,
             RecommendationType.MODEL_DOWNGRADE,
-            RecommendationType.CACHING,
-            RecommendationType.PROMPT_COMPRESSION,
-            RecommendationType.BATCHING,
-            RecommendationType.SEMANTIC_CACHING,
+            RecommendationType.DUPLICATE_CACHING,
+            RecommendationType.RATE_LIMIT_WASTE,
+            RecommendationType.CHEAPER_EMBEDDINGS,
+            RecommendationType.PROMPT_OPTIMIZATION,
         ],
         "features": {
             "custom_provider_keys": True,

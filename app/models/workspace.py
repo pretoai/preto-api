@@ -11,7 +11,9 @@ from app.core.constants import PlanTier
 from app.models.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from app.models.payment_event import PaymentEvent
     from app.models.routing import RoutingConfig
+    from app.models.subscription import Subscription
     from app.models.workspace_member import WorkspaceMember
 
 
@@ -32,6 +34,10 @@ class Workspace(Base, TimestampMixin):
     )
     stripe_customer_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     stripe_subscription_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    razorpay_customer_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    plan_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Settings
     timezone: Mapped[str] = mapped_column(String(50), default="UTC", nullable=False)
@@ -78,6 +84,12 @@ class Workspace(Base, TimestampMixin):
     )
     routing_config: Mapped["RoutingConfig | None"] = relationship(
         "RoutingConfig", back_populates="workspace", uselist=False, cascade="all, delete-orphan"
+    )
+    subscriptions: Mapped[list["Subscription"]] = relationship(
+        "Subscription", back_populates="workspace", cascade="all, delete-orphan"
+    )
+    payment_events: Mapped[list["PaymentEvent"]] = relationship(
+        "PaymentEvent", back_populates="workspace", cascade="all, delete-orphan"
     )
 
     @property

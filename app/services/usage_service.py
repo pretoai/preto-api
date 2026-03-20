@@ -329,7 +329,7 @@ class UsageService:
             data = (await self.get_usage_by_day(workspace_id, start_date, end_date))[
                 "daily_usage"
             ]
-            fieldnames = ["date", "cost_cents", "request_count"]
+            fieldnames = ["date", "cost_cents", "request_count", "is_spike"]
 
         elif view == "by-hour":
             data = (await self.get_usage_by_hour(workspace_id, start_date, end_date))[

@@ -1,32 +1,38 @@
-"""Billing endpoints with Stripe integration."""
+"""Billing endpoints with Razorpay integration."""
 
 from datetime import UTC
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_member, get_current_workspace, get_db
 from app.core.permissions import require_permission
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
-from app.schemas.billing import BillingInfoResponse, StripeWebhookResponse
+from app.schemas.billing import (
+    BillingInfoResponse,
+    CheckoutRequest,
+    CheckoutResponse,
+    DowngradeRequest,
+    DowngradeResponse,
+    StripeWebhookResponse,
+    WebhookResponse,
+)
 from app.services.billing_service import BillingService
 
-
-class PlanChangeRequest(BaseModel):
-    """Request to change plan."""
-
-    tier: str
-
 router = APIRouter(prefix="/billing", tags=["billing"])
+
+
+# ---------------------------------------------------------------------------
+# GET /billing — primary billing info endpoint
+# ---------------------------------------------------------------------------
 
 
 @router.get(
     "",
     summary="Get billing information",
-    description="Get current plan and usage details.",
+    description="Get current plan, usage, seats, and subscription details.",
 )
 @require_permission("workspace:read")
 async def get_billing(
@@ -38,15 +44,14 @@ async def get_billing(
     from datetime import datetime
 
     from app.core.clickhouse import get_clickhouse_client
-
-    # Get plan limits
     from app.core.constants import PLAN_LIMITS, PlanTier
     from app.repositories.member_repo import MemberRepository
+    from app.repositories.subscription_repo import SubscriptionRepository
 
     plan_tier = PlanTier(workspace.plan)
     plan_limits = PLAN_LIMITS.get(plan_tier, {})
 
-    # Get current month usage from ClickHouse
+    # Current month usage from ClickHouse
     now = datetime.now(UTC)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
@@ -68,9 +73,24 @@ async def get_billing(
     )
     total_requests = usage_result.first_row[0] if usage_result.row_count > 0 else 0
 
-    # Get seat usage
     member_repo = MemberRepository(db)
     seats_used = await member_repo.count_workspace_members(workspace.id)
+
+    sub_repo = SubscriptionRepository(db)
+    subscription = await sub_repo.get_active_by_workspace(workspace.id)
+    sub_info = None
+    if subscription:
+        sub_info = {
+            "subscription_id": subscription.provider_subscription_id,
+            "provider": subscription.provider,
+            "status": subscription.status,
+            "current_period_end": (
+                subscription.current_period_end.isoformat()
+                if subscription.current_period_end
+                else None
+            ),
+            "cancel_at_period_end": subscription.cancel_at_period_end,
+        }
 
     return {
         "plan": workspace.plan,
@@ -78,7 +98,14 @@ async def get_billing(
         "limit": plan_limits.get("max_requests_per_month", 10000),
         "seats": seats_used,
         "seat_limit": plan_limits.get("max_team_members", 1),
+        "subscription": sub_info,
+        "razorpay_customer_id": workspace.razorpay_customer_id,
     }
+
+
+# ---------------------------------------------------------------------------
+# GET /billing/info — deprecated
+# ---------------------------------------------------------------------------
 
 
 @router.get(
@@ -94,14 +121,18 @@ async def get_billing_info(
     workspace: Workspace = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ) -> BillingInfoResponse:
-    """Get billing information (deprecated - use GET /billing)."""
+    """Get billing information (deprecated — use GET /billing)."""
     service = BillingService(db)
-
     try:
         result = await service.get_billing_info(workspace.id)
         return BillingInfoResponse(**result)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+# ---------------------------------------------------------------------------
+# GET /billing/invoices
+# ---------------------------------------------------------------------------
 
 
 @router.get(
@@ -116,56 +147,113 @@ async def get_invoices(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[dict]:
     """Get billing invoices."""
-    # TODO: Implement invoice retrieval from Stripe
-    # For now, return empty list
+    # TODO: Fetch from Razorpay invoices API
     return []
+
+
+# ---------------------------------------------------------------------------
+# POST /billing/checkout — Razorpay checkout
+# ---------------------------------------------------------------------------
 
 
 @router.post(
     "/checkout",
-    summary="Create Stripe checkout session",
-    description="Create a Stripe checkout session for plan upgrade.",
+    response_model=CheckoutResponse,
+    summary="Create Razorpay checkout session",
+    description="Create a Razorpay subscription checkout for plan upgrade.",
 )
 @require_permission("billing:update")
 async def create_checkout_session(
-    request: PlanChangeRequest,
+    request: CheckoutRequest,
     current_member: Annotated[WorkspaceMember, Depends(get_current_member)],
     workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> dict:
-    """Create Stripe checkout session."""
-    # TODO: Implement Stripe checkout session creation
-    # For now, return mock URL
-    return {
-        "checkout_url": f"https://checkout.stripe.com/mock?tier={request.tier}",
-    }
+) -> CheckoutResponse:
+    """Create Razorpay checkout session."""
+    from app.core.exceptions import BillingError, PaymentProviderError
+
+    service = BillingService(db)
+    try:
+        result = await service.create_checkout(
+            workspace_id=workspace.id,
+            target_plan=request.plan,
+            owner_email=current_member.user.email if hasattr(current_member, "user") and current_member.user else "",
+            owner_name=current_member.user.full_name if hasattr(current_member, "user") and current_member.user and hasattr(current_member.user, "full_name") else "",
+        )
+        return CheckoutResponse(**result)
+    except ValueError as e:
+        raise BillingError(detail=str(e))
+    except Exception as e:
+        raise PaymentProviderError(detail=f"Payment provider error: {e}")
+
+
+# ---------------------------------------------------------------------------
+# POST /billing/downgrade
+# ---------------------------------------------------------------------------
 
 
 @router.post(
     "/downgrade",
-    summary="Downgrade plan",
-    description="Schedule plan downgrade for end of billing period.",
+    response_model=DowngradeResponse,
+    summary="Schedule plan downgrade",
+    description="Schedule a plan downgrade for end of billing period.",
 )
 @require_permission("billing:update")
 async def downgrade_plan_endpoint(
-    request: PlanChangeRequest,
+    request: DowngradeRequest,
+    current_member: Annotated[WorkspaceMember, Depends(get_current_member)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> DowngradeResponse:
+    """Schedule plan downgrade."""
+    from app.core.exceptions import BillingError
+
+    service = BillingService(db)
+    try:
+        result = await service.schedule_downgrade(
+            workspace_id=workspace.id,
+            target_plan=request.plan,
+        )
+        return DowngradeResponse(**result)
+    except ValueError as e:
+        raise BillingError(detail=str(e))
+
+
+# ---------------------------------------------------------------------------
+# POST /billing/downgrade/cancel
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/downgrade/cancel",
+    summary="Cancel scheduled downgrade",
+    description="Cancel a previously scheduled plan downgrade.",
+)
+@require_permission("billing:update")
+async def cancel_scheduled_downgrade(
     current_member: Annotated[WorkspaceMember, Depends(get_current_member)],
     workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    """Schedule plan downgrade."""
-    # TODO: Implement plan downgrade scheduling
-    # For now, return success
-    return {
-        "message": f"Downgrade to {request.tier} scheduled",
-        "effective_date": "2026-03-01",
-    }
+    """Cancel a scheduled plan downgrade."""
+    from app.core.exceptions import BillingError
+
+    service = BillingService(db)
+    try:
+        return await service.cancel_scheduled_downgrade(workspace_id=workspace.id)
+    except ValueError as e:
+        raise BillingError(detail=str(e))
+
+
+# ---------------------------------------------------------------------------
+# GET /billing/portal
+# ---------------------------------------------------------------------------
 
 
 @router.get(
     "/portal",
-    summary="Get Stripe customer portal URL",
-    description="Get URL to Stripe customer portal for payment method management.",
+    summary="Get billing portal URL",
+    description="Get URL to billing portal for payment method management.",
 )
 @require_permission("billing:update")
 async def get_customer_portal(
@@ -173,18 +261,76 @@ async def get_customer_portal(
     workspace: Annotated[Workspace, Depends(get_current_workspace)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    """Get Stripe customer portal URL."""
-    # TODO: Implement Stripe portal URL generation
-    # For now, return mock URL
-    return {
-        "portal_url": "https://billing.stripe.com/mock",
-    }
+    """Get billing portal URL."""
+    # Razorpay does not have a self-serve customer portal like Stripe.
+    # Return Stripe portal URL if stripe_customer_id is set; otherwise None.
+    portal_url = None
+    if workspace.stripe_customer_id:
+        portal_url = f"https://billing.stripe.com/p/session/{workspace.stripe_customer_id}"
+    return {"portal_url": portal_url}
+
+
+# ---------------------------------------------------------------------------
+# POST /billing/webhook/razorpay — Razorpay webhook (unauthenticated)
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/webhook/razorpay",
+    response_model=WebhookResponse,
+    summary="Razorpay webhook endpoint",
+    description="Handle Razorpay webhook events with HMAC signature validation.",
+)
+async def razorpay_webhook(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    x_razorpay_signature: str = Header("", alias="x-razorpay-signature"),
+) -> WebhookResponse:
+    """Handle Razorpay webhook with signature validation and idempotency.
+
+    Processes:
+    - subscription.activated
+    - subscription.authenticated
+    - subscription.charged
+    - subscription.updated
+    - subscription.cancelled
+    - subscription.completed
+    - subscription.halted
+    - payment.captured
+    - payment.failed
+    """
+    service = BillingService(db)
+    raw_body = await request.body()
+
+    try:
+        result = await service.process_webhook(
+            provider_name="razorpay",
+            payload={},
+            raw_body=raw_body,
+            signature=x_razorpay_signature,
+        )
+        return WebhookResponse(
+            status=result.get("status", "processed"),
+            event_type=result.get("event_type"),
+            event_id=result.get("event_id", ""),
+            action=result.get("action"),
+            workspace_id=result.get("workspace_id"),
+            plan=result.get("plan"),
+            reason=result.get("reason"),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+# ---------------------------------------------------------------------------
+# POST /billing/webhook — legacy Stripe webhook (kept for future use)
+# ---------------------------------------------------------------------------
 
 
 @router.post(
     "/webhook",
     response_model=StripeWebhookResponse,
-    summary="Stripe webhook endpoint",
+    summary="Stripe webhook endpoint (legacy)",
     description="Handle Stripe webhook events with signature validation and idempotency.",
 )
 async def stripe_webhook(
@@ -192,29 +338,20 @@ async def stripe_webhook(
     stripe_signature: str = Header(..., alias="stripe-signature"),
     db: AsyncSession = Depends(get_db),
 ) -> StripeWebhookResponse:
-    """
-    Handle Stripe webhook with signature validation and idempotency.
-
-    Processes:
-    - customer.subscription.created
-    - customer.subscription.updated
-    - customer.subscription.deleted
-    - invoice.payment_succeeded
-    - invoice.payment_failed
-
-    Uses Redis for idempotency (prevents duplicate event processing).
-    Plan upgrades are immediate.
-    """
+    """Handle Stripe webhook with signature validation and idempotency."""
     service = BillingService(db)
-
-    # Get raw body
     payload = await request.body()
 
     try:
         result = await service.handle_stripe_webhook(payload, stripe_signature)
-        return StripeWebhookResponse(**result)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
+        return StripeWebhookResponse(
+            status=result.get("status", "processed"),
+            event_type=result.get("event_type"),
+            event_id=result.get("event_id", ""),
+            action=result.get("action"),
+            workspace_id=result.get("workspace_id"),
+            plan=result.get("plan"),
+            reason=result.get("reason"),
         )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

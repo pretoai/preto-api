@@ -2,11 +2,11 @@
 Recommendation engine with 5 detection rules for cost optimization.
 
 Rules:
-1. Context window optimization (80%+ of context unused)
-2. Model downgrade opportunities (expensive model for simple tasks)
-3. Caching opportunities (repeated prompts)
-4. Prompt compression (excessive verbosity)
-5. Batching opportunities (sequential requests)
+1. Model downgrade (expensive model for simple tasks — read from pricing.yaml)
+2. Duplicate caching (repeated identical prompts)
+3. Cheaper embeddings (legacy embedding models in use)
+4. Prompt optimization (large prompts, small outputs on expensive models)
+5. Rate limit waste (frequent 429 errors)
 """
 
 from datetime import date, datetime, timedelta
@@ -14,6 +14,7 @@ from typing import Any
 
 from app.core.clickhouse import execute_query
 from app.core.constants import RecommendationType
+from app.core.pricing_config import get_downgrade_paths, get_embedding_downgrades, get_expensive_models
 
 
 class RecommendationEngine:
@@ -26,138 +27,38 @@ class RecommendationEngine:
     async def generate_recommendations(
         self,
         workspace_id: int,
-        lookback_days: int = 30,
+        lookback_days: int = 7,
     ) -> list[dict[str, Any]]:
         """
         Generate all recommendations for workspace.
 
         Args:
             workspace_id: Workspace ID
-            lookback_days: Days to analyze (default: 30)
+            lookback_days: Days to analyze (default: 7)
 
         Returns:
             List of recommendation dictionaries
         """
         recommendations = []
 
-        # Calculate date range
         end_date = datetime.now().date()
         start_date = end_date - timedelta(days=lookback_days)
 
-        # Run all detection rules
         recommendations.extend(
-            await self.detect_context_optimization(workspace_id, start_date, end_date)
-        )
-        recommendations.extend(
-            await self.detect_model_downgrade(workspace_id, start_date, end_date)
+            await self.detect_model_downgrade(workspace_id, start_date, end_date, lookback_days)
         )
         recommendations.extend(
-            await self.detect_caching_opportunities(workspace_id, start_date, end_date)
+            await self.detect_duplicate_caching(workspace_id, start_date, end_date, lookback_days)
         )
         recommendations.extend(
-            await self.detect_prompt_compression(workspace_id, start_date, end_date)
+            await self.detect_cheaper_embeddings(workspace_id, start_date, end_date, lookback_days)
         )
         recommendations.extend(
-            await self.detect_batching_opportunities(workspace_id, start_date, end_date)
+            await self.detect_prompt_optimization(workspace_id, start_date, end_date, lookback_days)
         )
-
-        return recommendations
-
-    async def detect_context_optimization(
-        self,
-        workspace_id: int,
-        start_date: date,
-        end_date: date,
-    ) -> list[dict[str, Any]]:
-        """
-        Rule 1: Detect context window optimization opportunities.
-
-        Triggers when: >80% of context window is unused consistently.
-
-        Evidence:
-        - Average tokens used vs max tokens
-        - Number of requests with low context usage
-        - Potential savings from smaller context model
-        """
-        # Query for models with high max tokens but low usage
-        # Matches large-context expensive models across OpenAI, Anthropic, LLaMA, and Mistral.
-        # Uses startsWith() to handle versioned model IDs (e.g. claude-sonnet-4-5-20250929).
-        query = """
-        SELECT
-            model,
-            count() as request_count,
-            avg(total_tokens) as avg_tokens_used,
-            sum(total_cost_cents) as total_cost_cents
-        FROM llm_requests
-        WHERE workspace_id = {workspace_id:UInt32}
-          AND date >= {start_date:Date}
-          AND date <= {end_date:Date}
-          AND (
-              -- OpenAI
-              startsWith(model, 'gpt-4-turbo')
-              OR startsWith(model, 'gpt-4o')
-              OR startsWith(model, 'gpt-4')
-              -- Anthropic (legacy + current)
-              OR startsWith(model, 'claude-3-opus')
-              OR startsWith(model, 'claude-3-sonnet')
-              OR startsWith(model, 'claude-opus-4')
-              OR startsWith(model, 'claude-sonnet-4-5')
-              -- Meta LLaMA (large context variants)
-              OR startsWith(model, 'llama-3.1-405b')
-              OR startsWith(model, 'llama-3.1-70b')
-              OR startsWith(model, 'llama-3.3-70b')
-              OR startsWith(model, 'llama-3.2-90b')
-              OR startsWith(model, 'meta-llama-3.1-405b')
-              OR startsWith(model, 'meta-llama-3.1-70b')
-              OR startsWith(model, 'meta-llama-3.3-70b')
-              -- Mistral (large context variants)
-              OR startsWith(model, 'mistral-large')
-              OR startsWith(model, 'mixtral-8x22b')
-          )
-        GROUP BY model
-        HAVING avg_tokens_used < 2000  -- Less than 2K tokens avg (context underutilized)
-          AND request_count > 100  -- Significant volume
-        """
-
-        result = execute_query(
-            query,
-            {
-                "workspace_id": workspace_id,
-                "start_date": start_date,
-                "end_date": end_date,
-            },
+        recommendations.extend(
+            await self.detect_rate_limit_waste(workspace_id, start_date, end_date, lookback_days)
         )
-
-        recommendations = []
-
-        for row in result.result_rows:
-            model = row[0]
-            request_count = row[1]
-            avg_tokens = row[2]
-            total_cost = row[3]
-
-            # Calculate potential savings (20-30% with smaller context model)
-            estimated_savings_pct = 25.0
-            estimated_savings_monthly = int(total_cost * (estimated_savings_pct / 100))
-
-            recommendations.append({
-                "type": RecommendationType.CONTEXT_OPTIMIZATION.value,
-                "title": f"Optimize context window for {model}",
-                "description": f"Your {model} requests use only {int(avg_tokens)} tokens on average, "
-                f"but the model supports up to 128K tokens. Consider using a model with a "
-                f"smaller context window or optimize your prompt structure to reduce costs.",
-                "estimated_savings_cents_monthly": estimated_savings_monthly,
-                "estimated_savings_percentage": estimated_savings_pct,
-                "evidence": {
-                    "model": model,
-                    "avg_tokens_used": int(avg_tokens),
-                    "max_tokens_available": 128000,
-                    "utilization_percentage": round((avg_tokens / 128000) * 100, 2),
-                    "request_count": request_count,
-                    "total_cost_cents": total_cost,
-                },
-                "implementation_difficulty": "medium",
-            })
 
         return recommendations
 
@@ -166,54 +67,45 @@ class RecommendationEngine:
         workspace_id: int,
         start_date: date,
         end_date: date,
+        lookback_days: int = 7,
     ) -> list[dict[str, Any]]:
         """
-        Rule 2: Detect model downgrade opportunities.
+        Rule 1: Detect model downgrade opportunities.
 
-        Triggers when: Expensive models used for simple tasks (low token outputs).
-
-        Evidence:
-        - Model usage patterns
-        - Average completion tokens (indicator of task complexity)
-        - Cost comparison with cheaper alternatives
+        Triggers when expensive models (from pricing.yaml) are used for simple tasks
+        (total_tokens < 500, status=200) at least 10 times in the lookback window.
         """
-        # Uses startsWith() to handle versioned model IDs (e.g. claude-sonnet-4-5-20250929).
-        query = """
+        downgrade_paths = get_downgrade_paths()
+
+        # Collect all from-model prefixes across providers
+        all_from_models: list[str] = []
+        for provider_paths in downgrade_paths.values():
+            for dp in provider_paths:
+                all_from_models.append(dp.from_model)
+
+        if not all_from_models:
+            return []
+
+        model_filter = " OR ".join(
+            f"startsWith(model, '{m}')" for m in all_from_models
+        )
+
+        query = f"""
         SELECT
+            provider,
             model,
             count() as request_count,
-            avg(completion_tokens) as avg_completion_tokens,
+            avg(total_tokens) as avg_total_tokens,
             sum(total_cost_cents) as total_cost_cents
         FROM llm_requests
-        WHERE workspace_id = {workspace_id:UInt32}
-          AND date >= {start_date:Date}
-          AND date <= {end_date:Date}
-          AND (
-              -- OpenAI
-              startsWith(model, 'gpt-4o')
-              OR startsWith(model, 'gpt-4-turbo')
-              OR startsWith(model, 'gpt-4')
-              -- Anthropic (legacy + current)
-              OR startsWith(model, 'claude-3-opus')
-              OR startsWith(model, 'claude-3-sonnet')
-              OR startsWith(model, 'claude-opus-4')
-              OR startsWith(model, 'claude-sonnet-4-5')
-              -- Meta LLaMA (expensive tiers)
-              OR startsWith(model, 'llama-3.1-405b')
-              OR startsWith(model, 'llama-3.1-70b')
-              OR startsWith(model, 'llama-3.3-70b')
-              OR startsWith(model, 'llama-3.2-90b')
-              OR startsWith(model, 'meta-llama-3.1-405b')
-              OR startsWith(model, 'meta-llama-3.1-70b')
-              OR startsWith(model, 'meta-llama-3.3-70b')
-              -- Mistral (expensive tiers)
-              OR startsWith(model, 'mistral-large')
-              OR startsWith(model, 'mixtral-8x22b')
-              OR startsWith(model, 'mixtral-8x7b')
-          )
-        GROUP BY model
-        HAVING avg_completion_tokens < 200  -- Short outputs (simple tasks)
-          AND request_count > 50
+        WHERE workspace_id = {{workspace_id:UInt32}}
+          AND date >= {{start_date:Date}}
+          AND date <= {{end_date:Date}}
+          AND status = 200
+          AND total_tokens < 500
+          AND ({model_filter})
+        GROUP BY provider, model
+        HAVING request_count >= 10
         """
 
         result = execute_query(
@@ -227,94 +119,83 @@ class RecommendationEngine:
 
         recommendations = []
 
-        # Prefix-keyed downgrade map — matched via startsWith so versioned IDs resolve correctly.
-        # Format: "model_prefix": ("suggested_model", savings_pct)
-        downgrade_map = {
-            # OpenAI
-            "gpt-4o-mini": ("gpt-4o-mini", 0),       # already the mini tier, skip
-            "gpt-4o": ("gpt-4o-mini", 75),
-            "gpt-4-turbo": ("gpt-4o-mini", 70),
-            "gpt-4": ("gpt-4o-mini", 75),
-            # Anthropic legacy
-            "claude-3-opus": ("claude-3-sonnet", 80),
-            "claude-3-sonnet": ("claude-3-haiku", 75),
-            # Anthropic current (4.x family)
-            "claude-opus-4": ("claude-sonnet-4-5", 80),
-            "claude-sonnet-4-5": ("claude-haiku-4-5", 73),
-            # Meta LLaMA — prefer smaller model in same generation
-            "llama-3.1-405b": ("llama-3.1-70b", 70),
-            "meta-llama-3.1-405b": ("meta-llama-3.1-70b", 70),
-            "llama-3.1-70b": ("llama-3.1-8b", 60),
-            "meta-llama-3.1-70b": ("meta-llama-3.1-8b", 60),
-            "llama-3.3-70b": ("llama-3.1-8b", 55),
-            "meta-llama-3.3-70b": ("meta-llama-3.1-8b", 55),
-            "llama-3.2-90b": ("llama-3.2-11b", 60),
-            # Mistral
-            "mistral-large": ("mistral-small", 75),
-            "mixtral-8x22b": ("mixtral-8x7b", 60),
-            "mixtral-8x7b": ("mistral-7b", 50),
-        }
-
-        def find_downgrade(model_name: str) -> tuple[str, int] | None:
-            """Prefix-match model_name against downgrade_map keys (longest prefix wins)."""
-            matches = [k for k in downgrade_map if model_name.startswith(k)]
-            if not matches:
-                return None
-            best = max(matches, key=len)
-            suggested, pct = downgrade_map[best]
-            # Skip entries that are already the cheap tier (savings = 0)
-            if pct == 0:
-                return None
-            return suggested, pct
-
         for row in result.result_rows:
-            model = row[0]
-            request_count = row[1]
-            avg_completion = row[2]
-            total_cost = row[3]
+            provider = row[0]
+            model = row[1]
+            request_count = row[2]
+            avg_total_tokens = row[3]
+            total_cost = row[4]
 
-            match = find_downgrade(model)
-            if match:
-                suggested_model, savings_pct = match
-                estimated_savings_monthly = int(total_cost * (savings_pct / 100))
+            # Find best downgrade path via longest-prefix match
+            match = self._find_downgrade(model, provider, downgrade_paths)
+            if not match:
+                continue
 
-                recommendations.append({
-                    "type": RecommendationType.MODEL_DOWNGRADE.value,
-                    "title": f"Downgrade {model} to {suggested_model}",
-                    "description": f"Your {model} requests have an average of only {int(avg_completion)} "
-                    f"completion tokens, suggesting relatively simple tasks. Consider using "
-                    f"{suggested_model} for these requests to save up to {savings_pct}% on costs.",
-                    "estimated_savings_cents_monthly": estimated_savings_monthly,
-                    "estimated_savings_percentage": float(savings_pct),
-                    "evidence": {
-                        "current_model": model,
-                        "suggested_model": suggested_model,
-                        "avg_completion_tokens": int(avg_completion),
-                        "request_count": request_count,
-                        "total_cost_cents": total_cost,
-                    },
-                    "implementation_difficulty": "easy",
-                })
+            monthly_cost = int(total_cost * (30 / lookback_days))
+            estimated_savings_monthly = int(monthly_cost * (match.savings_pct / 100))
+
+            if match.risk == "negative":
+                title = f"Legacy Model Upgrade: {match.from_model} → {match.to_model}"
+                description = (
+                    f"{match.to_model} is better quality AND {match.savings_pct}% cheaper than "
+                    f"{match.from_model}. {match.quality_note} "
+                    f"Detected {request_count} simple requests (avg {int(avg_total_tokens)} tokens)."
+                )
+            else:
+                title = f"Model Downgrade: {match.from_model} → {match.to_model}"
+                description = (
+                    f"Your {match.from_model} requests average only {int(avg_total_tokens)} tokens "
+                    f"(simple tasks). Switching to {match.to_model} saves {match.savings_pct}% "
+                    f"with minimal quality impact. {match.quality_note}"
+                )
+
+            recommendations.append({
+                "type": RecommendationType.MODEL_DOWNGRADE.value,
+                "title": title,
+                "description": description,
+                "estimated_savings_cents_monthly": estimated_savings_monthly,
+                "estimated_savings_percentage": float(match.savings_pct),
+                "evidence": {
+                    "current_model": match.from_model,
+                    "suggested_model": match.to_model,
+                    "savings_pct": match.savings_pct,
+                    "risk": match.risk,
+                    "quality_note": match.quality_note,
+                    "avg_total_tokens": int(avg_total_tokens),
+                    "request_count": request_count,
+                },
+                "implementation_difficulty": "easy",
+            })
 
         return recommendations
 
-    async def detect_caching_opportunities(
+    def _find_downgrade(
+        self,
+        model: str,
+        provider: str,
+        downgrade_paths: dict,
+    ):
+        """Longest-prefix match against downgrade_paths for (provider, model)."""
+        from app.core.pricing_config import DowngradePath
+
+        candidates = downgrade_paths.get(provider, [])
+        matches = [dp for dp in candidates if model.startswith(dp.from_model)]
+        if not matches:
+            return None
+        return max(matches, key=lambda dp: len(dp.from_model))
+
+    async def detect_duplicate_caching(
         self,
         workspace_id: int,
         start_date: date,
         end_date: date,
+        lookback_days: int = 7,
     ) -> list[dict[str, Any]]:
         """
-        Rule 3: Detect caching opportunities.
+        Rule 2: Detect duplicate prompt caching opportunities.
 
-        Triggers when: Repeated prompts with same or similar content.
-
-        Evidence:
-        - Number of duplicate prompt hashes
-        - Potential cache hit rate
-        - Savings from avoiding repeated API calls
+        Triggers when identical prompts (same prompt_hash) are repeated > 5 times.
         """
-        # Query for repeated prompt hashes
         query = """
         SELECT
             prompt_hash,
@@ -326,7 +207,7 @@ class RecommendationEngine:
           AND date <= {end_date:Date}
           AND prompt_hash != ''
         GROUP BY prompt_hash
-        HAVING repetition_count > 5  -- Repeated more than 5 times
+        HAVING repetition_count > 5
         ORDER BY repetition_count DESC
         LIMIT 10
         """
@@ -340,63 +221,72 @@ class RecommendationEngine:
             },
         )
 
-        if result.row_count > 0:
-            # Calculate total cacheable requests
-            total_cacheable = sum(row[1] for row in result.result_rows)
-            total_cacheable_cost = sum(row[2] for row in result.result_rows)
+        if result.row_count == 0:
+            return []
 
-            # Assume 80% cache hit rate after first request
-            cache_hit_savings = total_cacheable_cost * 0.8
-            estimated_savings_pct = 30.0  # Conservative estimate
+        total_cacheable = sum(row[1] for row in result.result_rows)
+        total_cacheable_cost = sum(row[2] for row in result.result_rows)
+        monthly_cost = int(total_cacheable_cost * (30 / lookback_days))
+        cache_hit_savings = int(monthly_cost * 0.8)
 
-            recommendations = [{
-                "type": RecommendationType.CACHING.value,
-                "title": "Implement prompt caching",
-                "description": f"We detected {total_cacheable} repeated prompts that could benefit "
-                f"from caching. Implementing a caching layer could save up to 80% on these requests.",
-                "estimated_savings_cents_monthly": int(cache_hit_savings),
-                "estimated_savings_percentage": estimated_savings_pct,
-                "evidence": {
-                    "total_cacheable_requests": total_cacheable,
-                    "total_cacheable_cost_cents": total_cacheable_cost,
-                    "unique_repeated_prompts": result.row_count,
-                    "estimated_cache_hit_rate": 80.0,
-                },
-                "implementation_difficulty": "medium",
-            }]
+        return [{
+            "type": RecommendationType.DUPLICATE_CACHING.value,
+            "title": "Implement prompt response caching",
+            "description": (
+                f"Detected {total_cacheable} repeated identical prompts across "
+                f"{result.row_count} unique prompt hashes. A caching layer with "
+                f"prompt hashing (SHA-256) and a 24-hour TTL could eliminate up to "
+                f"80% of these redundant API calls."
+            ),
+            "estimated_savings_cents_monthly": cache_hit_savings,
+            "estimated_savings_percentage": 30.0,
+            "evidence": {
+                "total_cacheable_requests": total_cacheable,
+                "total_cacheable_cost_cents": total_cacheable_cost,
+                "unique_repeated_prompts": result.row_count,
+                "estimated_cache_hit_rate": 80.0,
+            },
+            "implementation_difficulty": "medium",
+        }]
 
-            return recommendations
-
-        return []
-
-    async def detect_prompt_compression(
+    async def detect_cheaper_embeddings(
         self,
         workspace_id: int,
         start_date: date,
         end_date: date,
+        lookback_days: int = 7,
     ) -> list[dict[str, Any]]:
         """
-        Rule 4: Detect prompt compression opportunities.
+        Rule 3: Detect cheaper embedding model opportunities.
 
-        Triggers when: High prompt-to-completion ratio (verbose prompts).
-
-        Evidence:
-        - Average prompt tokens vs completion tokens
-        - Requests with ratio > 10:1
-        - Potential savings from shorter prompts
+        Triggers when legacy/expensive embedding models are in use >= 10 times.
         """
-        # Query for verbose prompts (high prompt:completion ratio)
-        query = """
+        embedding_downgrades = get_embedding_downgrades()
+
+        all_from_models: list[str] = []
+        for provider_list in embedding_downgrades.values():
+            for ed in provider_list:
+                all_from_models.append(ed.from_model)
+
+        if not all_from_models:
+            return []
+
+        model_filter = " OR ".join(
+            f"startsWith(model, '{m}')" for m in all_from_models
+        )
+
+        query = f"""
         SELECT
-            count() as verbose_request_count,
-            avg(prompt_tokens) as avg_prompt_tokens,
-            avg(completion_tokens) as avg_completion_tokens,
-            sum(prompt_cost_cents) as total_prompt_cost_cents
+            model,
+            count() as request_count,
+            sum(total_cost_cents) as total_cost_cents
         FROM llm_requests
-        WHERE workspace_id = {workspace_id:UInt32}
-          AND date >= {start_date:Date}
-          AND date <= {end_date:Date}
-          AND prompt_tokens > completion_tokens * 5  -- Ratio > 5:1
+        WHERE workspace_id = {{workspace_id:UInt32}}
+          AND date >= {{start_date:Date}}
+          AND date <= {{end_date:Date}}
+          AND ({model_filter})
+        GROUP BY model
+        HAVING request_count >= 10
         """
 
         result = execute_query(
@@ -408,69 +298,91 @@ class RecommendationEngine:
             },
         )
 
-        if result.row_count > 0:
-            row = result.first_row
-            verbose_count = row[0]
-            avg_prompt = row[1]
-            avg_completion = row[2]
-            total_prompt_cost = row[3]
+        recommendations = []
 
-            if verbose_count > 50:  # Significant volume
-                # Assume 30% reduction in prompt length possible
-                estimated_savings = int(total_prompt_cost * 0.3)
-                estimated_savings_pct = 15.0
+        for row in result.result_rows:
+            model = row[0]
+            request_count = row[1]
+            total_cost = row[2]
 
-                recommendations = [{
-                    "type": RecommendationType.PROMPT_COMPRESSION.value,
-                    "title": "Optimize prompt verbosity",
-                    "description": f"Your prompts are {int(avg_prompt / avg_completion)}x longer than "
-                    f"completions on average. Consider compressing prompts to reduce costs. "
-                    f"Techniques: remove examples, use structured formats, eliminate redundancy.",
-                    "estimated_savings_cents_monthly": estimated_savings,
-                    "estimated_savings_percentage": estimated_savings_pct,
-                    "evidence": {
-                        "verbose_request_count": verbose_count,
-                        "avg_prompt_tokens": int(avg_prompt),
-                        "avg_completion_tokens": int(avg_completion),
-                        "prompt_to_completion_ratio": round(avg_prompt / avg_completion, 2),
-                        "total_prompt_cost_cents": total_prompt_cost,
-                    },
-                    "implementation_difficulty": "medium",
-                }]
+            # Find matching embedding downgrade
+            downgrade = self._find_embedding_downgrade(model, embedding_downgrades)
+            if not downgrade:
+                continue
 
-                return recommendations
+            monthly_cost = int(total_cost * (30 / lookback_days))
+            estimated_savings_monthly = int(monthly_cost * (downgrade.savings_pct / 100))
 
-        return []
+            recommendations.append({
+                "type": RecommendationType.CHEAPER_EMBEDDINGS.value,
+                "title": f"Switch embedding model: {downgrade.from_model} → {downgrade.to_model}",
+                "description": (
+                    f"{downgrade.to_model} is {downgrade.savings_pct}% cheaper than "
+                    f"{downgrade.from_model}. {downgrade.quality_note} "
+                    f"Detected {request_count} embedding requests."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings_monthly,
+                "estimated_savings_percentage": float(downgrade.savings_pct),
+                "evidence": {
+                    "current_model": downgrade.from_model,
+                    "suggested_model": downgrade.to_model,
+                    "savings_pct": downgrade.savings_pct,
+                    "quality_note": downgrade.quality_note,
+                    "request_count": request_count,
+                    "total_cost_cents": total_cost,
+                },
+                "implementation_difficulty": "easy",
+            })
 
-    async def detect_batching_opportunities(
+        return recommendations
+
+    def _find_embedding_downgrade(self, model: str, embedding_downgrades: dict):
+        """Longest-prefix match for embedding downgrade."""
+        for provider_list in embedding_downgrades.values():
+            matches = [ed for ed in provider_list if model.startswith(ed.from_model)]
+            if matches:
+                return max(matches, key=lambda ed: len(ed.from_model))
+        return None
+
+    async def detect_prompt_optimization(
         self,
         workspace_id: int,
         start_date: date,
         end_date: date,
+        lookback_days: int = 7,
     ) -> list[dict[str, Any]]:
         """
-        Rule 5: Detect batching opportunities.
+        Rule 4: Detect prompt optimization opportunities.
 
-        Triggers when: Many sequential requests within short time windows.
-
-        Evidence:
-        - Requests clustered in time (within 1 second)
-        - Potential for batch API calls
-        - Latency and cost savings
+        Triggers when flagship/mid-tier models see large inputs (>2000 tokens)
+        but small outputs (<500 tokens), grouped by prompt_hash, >= 5 occurrences.
         """
-        # Query for clustered requests (within 1-second windows)
-        query = """
+        expensive_models = get_expensive_models()
+        if not expensive_models:
+            return []
+
+        model_filter = " OR ".join(
+            f"startsWith(model, '{m}')" for m in expensive_models
+        )
+
+        query = f"""
         SELECT
-            toStartOfMinute(timestamp) as minute,
+            prompt_hash,
             count() as request_count,
+            avg(input_tokens) as avg_input_tokens,
+            avg(output_tokens) as avg_output_tokens,
             sum(total_cost_cents) as total_cost_cents
         FROM llm_requests
-        WHERE workspace_id = {workspace_id:UInt32}
-          AND date >= {start_date:Date}
-          AND date <= {end_date:Date}
-        GROUP BY minute
-        HAVING request_count > 10  -- More than 10 requests per minute
-        ORDER BY request_count DESC
+        WHERE workspace_id = {{workspace_id:UInt32}}
+          AND date >= {{start_date:Date}}
+          AND date <= {{end_date:Date}}
+          AND input_tokens > 2000
+          AND output_tokens < 500
+          AND ({model_filter})
+          AND prompt_hash != ''
+        GROUP BY prompt_hash
+        HAVING request_count >= 5
+        ORDER BY total_cost_cents DESC
         LIMIT 20
         """
 
@@ -483,204 +395,111 @@ class RecommendationEngine:
             },
         )
 
-        if result.row_count > 0:
-            # Calculate batchable requests
-            total_batchable_minutes = result.row_count
-            total_batchable_requests = sum(row[1] for row in result.result_rows)
-            total_batchable_cost = sum(row[2] for row in result.result_rows)
+        if result.row_count == 0:
+            return []
 
-            # Assume 20% savings from batching (reduced overhead)
-            estimated_savings = int(total_batchable_cost * 0.2)
-            estimated_savings_pct = 10.0
+        total_requests = sum(row[1] for row in result.result_rows)
+        total_cost = sum(row[4] for row in result.result_rows)
+        avg_input = sum(row[2] for row in result.result_rows) / result.row_count
+        avg_output = sum(row[3] for row in result.result_rows) / result.row_count
 
-            recommendations = [{
-                "type": RecommendationType.BATCHING.value,
-                "title": "Implement request batching",
-                "description": f"We detected {total_batchable_requests} requests across "
-                f"{total_batchable_minutes} time windows that could be batched. Batching can "
-                f"reduce overhead and improve latency while saving costs.",
-                "estimated_savings_cents_monthly": estimated_savings,
-                "estimated_savings_percentage": estimated_savings_pct,
-                "evidence": {
-                    "batchable_requests": total_batchable_requests,
-                    "batchable_time_windows": total_batchable_minutes,
-                    "total_batchable_cost_cents": total_batchable_cost,
-                    "avg_requests_per_window": round(total_batchable_requests / total_batchable_minutes, 2),
-                },
-                "implementation_difficulty": "hard",
-            }]
+        monthly_cost = int(total_cost * (30 / lookback_days))
+        # 40% input token reduction estimate → input is typically 60-80% of cost
+        estimated_savings_monthly = int(monthly_cost * 0.40 * 0.70)
 
-            return recommendations
+        return [{
+            "type": RecommendationType.PROMPT_OPTIMIZATION.value,
+            "title": "Reduce prompt length on expensive models",
+            "description": (
+                f"Detected {total_requests} requests across {result.row_count} prompt patterns "
+                f"with large inputs (avg {int(avg_input)} tokens) but small outputs "
+                f"(avg {int(avg_output)} tokens). Trimming prompts by 40% could reduce "
+                f"costs significantly — input tokens are the largest cost driver."
+            ),
+            "estimated_savings_cents_monthly": estimated_savings_monthly,
+            "estimated_savings_percentage": 28.0,
+            "evidence": {
+                "unique_prompt_patterns": result.row_count,
+                "total_requests": total_requests,
+                "avg_input_tokens": int(avg_input),
+                "avg_output_tokens": int(avg_output),
+                "total_cost_cents": total_cost,
+            },
+            "implementation_difficulty": "medium",
+        }]
 
-        return []
-
-    async def detect_semantic_clustering(
+    async def detect_rate_limit_waste(
         self,
         workspace_id: int,
         start_date: date,
         end_date: date,
+        lookback_days: int = 7,
     ) -> list[dict[str, Any]]:
         """
-        Rule 6: Detect semantic prompt clusters using TF-IDF cosine similarity.
+        Rule 5: Detect rate limit waste (429 errors).
 
-        Triggers when: Similar (but not identical) prompts are repeated.
-        This finds groups of prompts that could share cached responses.
-
-        Upgrade path: Replace TfidfVectorizer with sentence-transformers for higher accuracy.
+        Triggers when a provider has >= 10 rate-limit errors in the lookback window.
+        Severity: >50/day → high, 10-50/day → medium, <10/day → low.
         """
-        # Query recent prompts from llm_prompts table (if logging enabled)
         query = """
         SELECT
-            request_id,
-            prompt,
-            workspace_id
-        FROM llm_prompts
-        WHERE workspace_id = {workspace_id:UInt32}
-          AND date >= {start_date:Date}
-          AND date <= {end_date:Date}
-        LIMIT 5000
-        """
-
-        try:
-            result = execute_query(
-                query,
-                {
-                    "workspace_id": workspace_id,
-                    "start_date": start_date,
-                    "end_date": end_date,
-                },
-            )
-        except Exception:
-            return []  # llm_prompts may not be populated if logging disabled
-
-        if result.row_count < 10:
-            return []
-
-        prompts = [
-            {"request_id": row[0], "prompt_content": row[1]}
-            for row in result.result_rows
-            if row[1] and len(row[1]) > 20  # skip very short prompts
-        ]
-
-        if len(prompts) < 10:
-            return []
-
-        clusters = self._tfidf_cluster(prompts, threshold=0.85, min_cluster_size=5)
-
-        if not clusters:
-            return []
-
-        # Calculate total cost for clustered prompts
-        total_clustered = sum(len(c) for c in clusters)
-        # Estimate 70% cache hit rate for semantically similar prompts
-        # Use average cost from llm_requests as proxy
-        cost_query = """
-        SELECT avg(total_cost_cents) as avg_cost
+            provider,
+            count() as count_429
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
           AND date >= {start_date:Date}
           AND date <= {end_date:Date}
+          AND status = 429
+        GROUP BY provider
+        HAVING count_429 >= 10
+        ORDER BY count_429 DESC
         """
-        cost_result = execute_query(cost_query, {
-            "workspace_id": workspace_id,
-            "start_date": start_date,
-            "end_date": end_date,
-        })
 
-        avg_cost_cents = 1.0  # default $0.01
-        if cost_result.row_count > 0 and cost_result.first_row[0]:
-            avg_cost_cents = float(cost_result.first_row[0])
-
-        estimated_savings_cents = int(total_clustered * avg_cost_cents * 0.7)
-
-        return [{
-            "type": RecommendationType.SEMANTIC_CACHING.value,
-            "title": f"Semantic caching opportunity: {len(clusters)} prompt clusters detected",
-            "description": (
-                f"We detected {len(clusters)} clusters of semantically similar prompts "
-                f"({total_clustered} total prompts) using TF-IDF analysis. "
-                f"Implementing semantic caching could save up to 70% on these requests "
-                f"by serving cached responses for highly similar queries."
-            ),
-            "estimated_savings_cents_monthly": estimated_savings_cents,
-            "estimated_savings_percentage": 25.0,
-            "evidence": {
-                "cluster_count": len(clusters),
-                "total_clustered_prompts": total_clustered,
-                "avg_cluster_size": round(total_clustered / len(clusters), 1),
-                "similarity_threshold": 0.85,
-                "method": "tfidf_cosine_similarity",
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
             },
-            "implementation_difficulty": "hard",
-        }]
-
-    def _tfidf_cluster(
-        self,
-        prompts: list[dict],
-        threshold: float = 0.85,
-        min_cluster_size: int = 5,
-    ) -> list[list[dict]]:
-        """
-        Cluster prompts using TF-IDF cosine similarity.
-
-        Uses scikit-learn (no API cost). Upgrade path: replace vectorizer
-        with sentence_transformers.SentenceTransformer for semantic embeddings.
-        """
-        try:
-            from sklearn.feature_extraction.text import TfidfVectorizer
-            from sklearn.metrics.pairwise import cosine_similarity
-            import numpy as np
-        except ImportError:
-            return []  # scikit-learn not installed
-
-        texts = [p["prompt_content"] for p in prompts]
-
-        vectorizer = TfidfVectorizer(
-            max_features=5000,
-            stop_words="english",
-            ngram_range=(1, 2),
-            min_df=2,
         )
 
-        try:
-            tfidf_matrix = vectorizer.fit_transform(texts)
-        except ValueError:
-            return []  # not enough unique terms
+        if result.row_count == 0:
+            return []
 
-        # Compute cosine similarity matrix
-        sim_matrix = cosine_similarity(tfidf_matrix)
+        provider_breakdown: dict[str, int] = {}
+        total_429s = 0
 
-        # Greedy clustering
-        n = len(prompts)
-        assigned = [False] * n
-        clusters = []
+        for row in result.result_rows:
+            provider_breakdown[row[0]] = row[1]
+            total_429s += row[1]
 
-        for i in range(n):
-            if assigned[i]:
-                continue
-            cluster = [i]
-            assigned[i] = True
-            for j in range(i + 1, n):
-                if not assigned[j] and sim_matrix[i, j] >= threshold:
-                    cluster.append(j)
-                    assigned[j] = True
-            if len(cluster) >= min_cluster_size:
-                clusters.append([prompts[k] for k in cluster])
+        avg_per_day = total_429s / lookback_days
 
-        return clusters
+        if avg_per_day > 50:
+            severity = "high"
+        elif avg_per_day >= 10:
+            severity = "medium"
+        else:
+            severity = "low"
 
-    def _assess_cacheability(self, prompt: str) -> tuple[str, str]:
-        """
-        Assess whether a prompt is likely to be cacheable.
-
-        Returns (level, reason): level is "high" or "low".
-        """
-        TIME_SENSITIVE_KEYWORDS = [
-            "today", "yesterday", "current", "latest", "recent", "now",
-            "this week", "this month", "right now", "at the moment",
-            "currently", "as of", "last updated",
-        ]
-        for kw in TIME_SENSITIVE_KEYWORDS:
-            if kw in prompt.lower():
-                return ("low", f"Contains time-sensitive keyword: '{kw}'")
-        return ("high", "No time-sensitive content detected")
+        return [{
+            "type": RecommendationType.RATE_LIMIT_WASTE.value,
+            "title": "Reduce rate-limit errors with retry backoff",
+            "description": (
+                f"Detected {total_429s} rate-limit (429) errors over {lookback_days} days "
+                f"({avg_per_day:.1f}/day) — severity: {severity}. "
+                f"Each 429 wastes a full request round-trip. Implementing exponential backoff "
+                f"with jitter and request queuing will eliminate most of these errors."
+            ),
+            "estimated_savings_cents_monthly": 0,  # savings are indirect (reliability)
+            "estimated_savings_percentage": 0.0,
+            "evidence": {
+                "provider_breakdown": provider_breakdown,
+                "total_429s": total_429s,
+                "avg_per_day": round(avg_per_day, 1),
+                "severity": severity,
+                "lookback_days": lookback_days,
+            },
+            "implementation_difficulty": "medium",
+        }]

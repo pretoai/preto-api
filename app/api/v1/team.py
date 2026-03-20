@@ -69,29 +69,6 @@ async def update_member_role(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.delete(
-    "/{member_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Remove team member",
-    description="Remove team member from workspace (admin+ only).",
-)
-@require_permission("team:write")
-async def remove_member(
-    member_id: int,
-    current_member: WorkspaceMember = Depends(get_current_member),
-    workspace: Workspace = Depends(get_current_workspace),
-    db: AsyncSession = Depends(get_db),
-) -> None:
-    """Remove team member."""
-    service = TeamService(db)
-
-    try:
-        await service.remove_member(member_id)
-        await db.commit()
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
-
 @router.post(
     "/transfer-ownership",
     response_model=TransferOwnershipResponse,
@@ -199,6 +176,29 @@ async def revoke_invite_link(
         await db.commit()
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.delete(
+    "/{member_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove team member",
+    description="Remove team member from workspace (admin+ only).",
+)
+@require_permission("team:write")
+async def remove_member(
+    member_id: int,
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Remove team member."""
+    service = TeamService(db)
+
+    try:
+        await service.remove_member(member_id)
+        await db.commit()
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 # Public endpoint for accepting invite link

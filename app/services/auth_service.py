@@ -255,7 +255,10 @@ class AuthService:
         if not token or token.is_revoked:
             raise ValueError("Invalid refresh token")
 
-        if token.expires_at < datetime.now(UTC):
+        expires_at = token.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at < datetime.now(UTC):
             raise ValueError("Refresh token expired")
 
         # Update last used

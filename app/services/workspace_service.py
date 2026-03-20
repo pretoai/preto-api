@@ -71,7 +71,6 @@ class WorkspaceService:
         workspace = await self.workspace_repo.create(
             name=name,
             slug=slug,
-            owner_user_id=owner_user_id,
         )
 
         # Create workspace membership for owner
@@ -256,7 +255,10 @@ class WorkspaceService:
             raise ValueError("No deletion scheduled for this workspace")
 
         # Check if grace period has expired
-        if workspace.deletion_scheduled_at <= datetime.now(UTC):
+        deletion_time = workspace.deletion_scheduled_at
+        if deletion_time.tzinfo is None:
+            deletion_time = deletion_time.replace(tzinfo=UTC)
+        if deletion_time <= datetime.now(UTC):
             raise ValueError(
                 "Grace period has expired. Workspace deletion cannot be cancelled."
             )
@@ -305,7 +307,10 @@ class WorkspaceService:
         if not workspace.deletion_scheduled_at:
             raise ValueError("No deletion scheduled for this workspace")
 
-        if workspace.deletion_scheduled_at > datetime.now(UTC):
+        del_time = workspace.deletion_scheduled_at
+        if del_time.tzinfo is None:
+            del_time = del_time.replace(tzinfo=UTC)
+        if del_time > datetime.now(UTC):
             raise ValueError("Grace period has not expired yet")
 
         # Delete from ClickHouse (all request logs and metrics)

@@ -46,6 +46,7 @@ dependencies = [
 
     # Payments
     "stripe>=11.3.0",
+    "razorpay>=1.4.0",
 
     # Email
     "jinja2>=3.1.5",
@@ -56,12 +57,18 @@ dependencies = [
     "pendulum>=3.0.0",
     "tenacity>=9.0.0",
 
+    # Configuration
+    "pyyaml>=6.0",
+
     # Monitoring
     "prometheus-client>=0.21.0",
     "structlog>=24.4.0",
 
     # ML / NLP (TF-IDF semantic clustering for recommendations)
     "scikit-learn>=1.4.0",
+
+    #Payments
+    "razorpay>=2.0.1"
 ]
 
 [project.optional-dependencies]
@@ -171,5 +178,6 @@ module = [
     "clickhouse_connect.*",
     "stripe.*",
     "authlib.*",
+    "razorpay.*",
 ]
 ignore_missing_imports = true

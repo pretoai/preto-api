@@ -69,8 +69,10 @@ async def get_current_user(
     # After 72 hours, users must verify their email
     if settings.email_verification_required and not user.email_verified:
         grace_period_hours = settings.email_verification_grace_period_hours
+        # Ensure created_at is timezone-aware (SQLite returns naive datetimes)
+        created_at = user.created_at if user.created_at.tzinfo else user.created_at.replace(tzinfo=UTC)
         hours_since_creation = (
-            datetime.now(UTC) - user.created_at
+            datetime.now(UTC) - created_at
         ).total_seconds() / 3600
 
         if hours_since_creation > grace_period_hours:
