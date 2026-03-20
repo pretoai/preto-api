@@ -66,6 +66,9 @@ dependencies = [
 
     # ML / NLP (TF-IDF semantic clustering for recommendations)
     "scikit-learn>=1.4.0",
+
+    #Payments
+    "razorpay>=2.0.1"
 ]
 
 [project.optional-dependencies]
