@@ -12,6 +12,7 @@ class PlanConfig:
     tier: PlanTier
     display_name: str
     price_usd_monthly: float
+    price_inr_monthly: float  # Razorpay billing amount
     max_requests: int  # -1 for unlimited
     max_members: int  # -1 for unlimited
     max_workspaces: int  # -1 for unlimited
@@ -24,6 +25,7 @@ PLAN_CONFIGS: dict[PlanTier, PlanConfig] = {
         tier=PlanTier.FREE,
         display_name="Free",
         price_usd_monthly=0.0,
+        price_inr_monthly=0.0,
         max_requests=10_000,
         max_members=1,
         max_workspaces=1,
@@ -34,6 +36,7 @@ PLAN_CONFIGS: dict[PlanTier, PlanConfig] = {
         tier=PlanTier.PRO,
         display_name="Pro",
         price_usd_monthly=49.0,
+        price_inr_monthly=3999.0,
         max_requests=250_000,
         max_members=5,
         max_workspaces=3,
@@ -44,6 +47,7 @@ PLAN_CONFIGS: dict[PlanTier, PlanConfig] = {
         tier=PlanTier.BUSINESS,
         display_name="Business",
         price_usd_monthly=199.0,
+        price_inr_monthly=15999.0,
         max_requests=2_000_000,
         max_members=-1,
         max_workspaces=-1,
@@ -54,6 +58,7 @@ PLAN_CONFIGS: dict[PlanTier, PlanConfig] = {
         tier=PlanTier.SCALE,
         display_name="Scale",
         price_usd_monthly=999.0,
+        price_inr_monthly=79999.0,
         max_requests=10_000_000,
         max_members=-1,
         max_workspaces=-1,

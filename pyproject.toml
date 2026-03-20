@@ -51,6 +51,7 @@ dependencies = [
     # Email
     "jinja2>=3.1.5",
     "python-dotenv>=1.0.1",
+    "sendgrid>=6.11.0",
 
     # Utilities
     "python-slugify>=8.0.4",
