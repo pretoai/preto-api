@@ -113,7 +113,7 @@ class DataExportFormat(StrEnum):
 # Plan Limits
 PLAN_LIMITS = {
     PlanTier.FREE: {
-        "max_requests_per_month": 100_000,
+        "max_requests_per_month": 10_000,
         "max_team_members": 1,
         "max_workspaces": 1,
         "alert_channels": [AlertChannel.EMAIL],
@@ -130,7 +130,7 @@ PLAN_LIMITS = {
         },
     },
     PlanTier.PRO: {
-        "max_requests_per_month": 1_000_000,
+        "max_requests_per_month": 250_000,
         "max_team_members": 5,
         "max_workspaces": 3,
         "alert_channels": [AlertChannel.EMAIL, AlertChannel.SLACK],
