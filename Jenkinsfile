@@ -22,7 +22,8 @@ pipeline {
         sh '''
           export PATH=$PATH:/var/lib/jenkins/.local/bin
           cd preto-api 2>/dev/null || true
-          uv sync --extra dev
+          uv python install 3.12
+          uv sync --extra dev --python 3.12
           uvx ruff check . || echo "Lint warnings (non-blocking)"
           uv run --with mypy mypy app --ignore-missing-imports || echo "Type check warnings (non-blocking)"
         '''
@@ -50,6 +51,7 @@ pipeline {
           sleep 5
 
           cd preto-api 2>/dev/null || true
+          uv python install 3.12
 
           export DATABASE_URL="postgresql+asyncpg://preto:preto@localhost:5433/preto_test"
           export REDIS_URL="redis://localhost:6380/0"
@@ -57,8 +59,9 @@ pipeline {
           export JWT_SECRET_KEY="test-jwt-secret-key-for-ci-32ch!"
           export AES_ENCRYPTION_KEY="test-aes-encryption-key-32chars!"
 
-          uv run alembic upgrade head
-          uv run pytest tests/ -v --tb=short -x
+          uv sync --extra dev --python 3.12
+          uv run --python 3.12 alembic upgrade head
+          uv run --python 3.12 pytest tests/ -v --tb=short -x
         '''
       }
       post {
