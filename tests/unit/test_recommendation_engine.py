@@ -513,40 +513,41 @@ async def test_detect_rate_limit_waste_no_rows_empty() -> None:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_generate_recommendations_aggregates_all_types() -> None:
-    """generate_recommendations should collect results from all 5 detect methods."""
+    """generate_recommendations should collect results from all detect methods."""
 
     def dummy_rec(rtype: str) -> list[dict]:
         return [{"type": rtype, "title": "t", "description": "d"}]
 
     engine = RecommendationEngine()
-    with (
-        patch.object(
-            engine,
-            "detect_model_downgrade",
-            new=AsyncMock(return_value=dummy_rec(RecommendationType.MODEL_DOWNGRADE.value)),
-        ),
-        patch.object(
-            engine,
-            "detect_duplicate_caching",
-            new=AsyncMock(return_value=dummy_rec(RecommendationType.DUPLICATE_CACHING.value)),
-        ),
-        patch.object(
-            engine,
-            "detect_cheaper_embeddings",
-            new=AsyncMock(return_value=dummy_rec(RecommendationType.CHEAPER_EMBEDDINGS.value)),
-        ),
-        patch.object(
-            engine,
-            "detect_prompt_optimization",
-            new=AsyncMock(return_value=dummy_rec(RecommendationType.PROMPT_OPTIMIZATION.value)),
-        ),
-        patch.object(
-            engine,
-            "detect_rate_limit_waste",
-            new=AsyncMock(return_value=dummy_rec(RecommendationType.RATE_LIMIT_WASTE.value)),
-        ),
-    ):
-        result = await engine.generate_recommendations(workspace_id=WORKSPACE_ID)
+
+    # Patch all 5 original detect methods
+    original_patches = {
+        "detect_model_downgrade": AsyncMock(return_value=dummy_rec(RecommendationType.MODEL_DOWNGRADE.value)),
+        "detect_duplicate_caching": AsyncMock(return_value=dummy_rec(RecommendationType.DUPLICATE_CACHING.value)),
+        "detect_cheaper_embeddings": AsyncMock(return_value=dummy_rec(RecommendationType.CHEAPER_EMBEDDINGS.value)),
+        "detect_prompt_optimization": AsyncMock(return_value=dummy_rec(RecommendationType.PROMPT_OPTIMIZATION.value)),
+        "detect_rate_limit_waste": AsyncMock(return_value=dummy_rec(RecommendationType.RATE_LIMIT_WASTE.value)),
+    }
+
+    # Patch all 9 WS3 new detect methods (return empty so they don't hit ClickHouse)
+    ws3_methods = [
+        "_detect_retry_storms",
+        "_detect_token_waste",
+        "_detect_off_peak_batch",
+        "_detect_model_version_lag",
+        "_detect_context_window_waste",
+        "_detect_streaming_waste",
+        "_detect_cross_provider_savings",
+        "_detect_prompt_template_dedup",
+        "_detect_embedding_dimension_reduction",
+    ]
+
+    for method_name in ws3_methods:
+        setattr(engine, method_name, AsyncMock(return_value=[]))
+    for method_name, mock in original_patches.items():
+        setattr(engine, method_name, mock)
+
+    result = await engine.generate_recommendations(workspace_id=WORKSPACE_ID)
 
     assert len(result) == 5
     types_found = {r["type"] for r in result}
@@ -564,14 +565,28 @@ async def test_generate_recommendations_aggregates_all_types() -> None:
 async def test_generate_recommendations_empty_when_all_detect_empty() -> None:
     """All detect methods returning [] → empty recommendations list."""
     engine = RecommendationEngine()
-    with (
-        patch.object(engine, "detect_model_downgrade", new=AsyncMock(return_value=[])),
-        patch.object(engine, "detect_duplicate_caching", new=AsyncMock(return_value=[])),
-        patch.object(engine, "detect_cheaper_embeddings", new=AsyncMock(return_value=[])),
-        patch.object(engine, "detect_prompt_optimization", new=AsyncMock(return_value=[])),
-        patch.object(engine, "detect_rate_limit_waste", new=AsyncMock(return_value=[])),
-    ):
-        result = await engine.generate_recommendations(workspace_id=WORKSPACE_ID)
+
+    # Patch all detect methods to return empty
+    all_methods = [
+        "detect_model_downgrade",
+        "detect_duplicate_caching",
+        "detect_cheaper_embeddings",
+        "detect_prompt_optimization",
+        "detect_rate_limit_waste",
+        "_detect_retry_storms",
+        "_detect_token_waste",
+        "_detect_off_peak_batch",
+        "_detect_model_version_lag",
+        "_detect_context_window_waste",
+        "_detect_streaming_waste",
+        "_detect_cross_provider_savings",
+        "_detect_prompt_template_dedup",
+        "_detect_embedding_dimension_reduction",
+    ]
+    for method_name in all_methods:
+        setattr(engine, method_name, AsyncMock(return_value=[]))
+
+    result = await engine.generate_recommendations(workspace_id=WORKSPACE_ID)
 
     assert result == []
 

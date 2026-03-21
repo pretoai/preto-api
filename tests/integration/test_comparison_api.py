@@ -45,15 +45,19 @@ class TestProviderComparisonEndpoint:
         self,
         client: AsyncClient,
         auth_headers: dict,
-        mock_clickhouse,
     ):
         """GET /comparison/providers returns comparison data."""
-        mock_clickhouse.query.return_value = _mock_ch_result(MOCK_USAGE_ROWS)
+        mock_ch = MagicMock()
+        mock_ch.query.return_value = _mock_ch_result(MOCK_USAGE_ROWS)
 
-        response = await client.get(
-            "/api/v1/comparison/providers",
-            headers=auth_headers,
-        )
+        with patch(
+            "app.services.cost_comparison_service.get_clickhouse_client",
+            return_value=mock_ch,
+        ):
+            response = await client.get(
+                "/api/v1/comparison/providers",
+                headers=auth_headers,
+            )
 
         assert response.status_code == 200
         data = response.json()
@@ -68,15 +72,19 @@ class TestProviderComparisonEndpoint:
         self,
         client: AsyncClient,
         auth_headers: dict,
-        mock_clickhouse,
     ):
         """GET /comparison/providers with no data returns zeroed result."""
-        mock_clickhouse.query.return_value = _mock_ch_result([])
+        mock_ch = MagicMock()
+        mock_ch.query.return_value = _mock_ch_result([])
 
-        response = await client.get(
-            "/api/v1/comparison/providers",
-            headers=auth_headers,
-        )
+        with patch(
+            "app.services.cost_comparison_service.get_clickhouse_client",
+            return_value=mock_ch,
+        ):
+            response = await client.get(
+                "/api/v1/comparison/providers",
+                headers=auth_headers,
+            )
 
         assert response.status_code == 200
         data = response.json()
@@ -96,15 +104,19 @@ class TestModelComparisonEndpoint:
         self,
         client: AsyncClient,
         auth_headers: dict,
-        mock_clickhouse,
     ):
         """GET /comparison/models returns per-model comparison."""
-        mock_clickhouse.query.return_value = _mock_ch_result(MOCK_USAGE_ROWS)
+        mock_ch = MagicMock()
+        mock_ch.query.return_value = _mock_ch_result(MOCK_USAGE_ROWS)
 
-        response = await client.get(
-            "/api/v1/comparison/models",
-            headers=auth_headers,
-        )
+        with patch(
+            "app.services.cost_comparison_service.get_clickhouse_client",
+            return_value=mock_ch,
+        ):
+            response = await client.get(
+                "/api/v1/comparison/models",
+                headers=auth_headers,
+            )
 
         assert response.status_code == 200
         data = response.json()
@@ -129,15 +141,19 @@ class TestWhatIfEndpoint:
         self,
         client: AsyncClient,
         auth_headers: dict,
-        mock_clickhouse,
     ):
         """GET /comparison/what-if returns what-if analysis for target provider."""
-        mock_clickhouse.query.return_value = _mock_ch_result(MOCK_WHAT_IF_ROWS)
+        mock_ch = MagicMock()
+        mock_ch.query.return_value = _mock_ch_result(MOCK_WHAT_IF_ROWS)
 
-        response = await client.get(
-            "/api/v1/comparison/what-if?target_provider=anthropic",
-            headers=auth_headers,
-        )
+        with patch(
+            "app.services.cost_comparison_service.get_clickhouse_client",
+            return_value=mock_ch,
+        ):
+            response = await client.get(
+                "/api/v1/comparison/what-if?target_provider=anthropic",
+                headers=auth_headers,
+            )
 
         assert response.status_code == 200
         data = response.json()
@@ -165,15 +181,19 @@ class TestWhatIfEndpoint:
         self,
         client: AsyncClient,
         auth_headers: dict,
-        mock_clickhouse,
     ):
         """GET /comparison/migration-plan returns ordered migration steps."""
-        mock_clickhouse.query.return_value = _mock_ch_result(MOCK_WHAT_IF_ROWS)
+        mock_ch = MagicMock()
+        mock_ch.query.return_value = _mock_ch_result(MOCK_WHAT_IF_ROWS)
 
-        response = await client.get(
-            "/api/v1/comparison/migration-plan?target_provider=google",
-            headers=auth_headers,
-        )
+        with patch(
+            "app.services.cost_comparison_service.get_clickhouse_client",
+            return_value=mock_ch,
+        ):
+            response = await client.get(
+                "/api/v1/comparison/migration-plan?target_provider=google",
+                headers=auth_headers,
+            )
 
         assert response.status_code == 200
         data = response.json()

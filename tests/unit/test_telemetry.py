@@ -113,19 +113,21 @@ def test_structlog_trace_context():
 
     def capture_processor(logger, method_name, event_dict):
         captured.update(event_dict)
-        raise structlog.DropEvent
+        # Return the event dict to let the chain complete (DropEvent is
+        # swallowed by structlog internally and not propagated to the caller)
+        return event_dict
 
-    # Create a logger with our capture processor appended
+    # Create a bound logger with our capture processor
     logger = structlog.wrap_logger(
-        structlog.get_logger("test"),
+        None,
         processors=[
             structlog.contextvars.merge_contextvars,
             capture_processor,
+            structlog.dev.ConsoleRenderer(),
         ],
     )
 
-    with pytest.raises(structlog.DropEvent):
-        logger.info("test_event")
+    logger.info("test_event")
 
     assert captured["trace_id"] == "abc123def456"
     assert captured["span_id"] == "span789"

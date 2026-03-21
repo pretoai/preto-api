@@ -52,7 +52,7 @@ def _make_recommendation(
 async def test_actual_savings_calculated_from_clickhouse():
     """
     Mock ClickHouse with before cost=7000 cents / after cost=3500 cents over 7 days.
-    Verify monthly delta: (7000-3500)/7 * 30 = 1500 cents/month.
+    Verify monthly delta: (7000-3500)/7 * 30 = 15000 cents/month.
     """
     before_result = _FakeResult([[7000, 100]])  # total_cost=7000, count=100
     after_result = _FakeResult([[3500, 90]])     # total_cost=3500, count=90
@@ -70,8 +70,8 @@ async def test_actual_savings_calculated_from_clickhouse():
 
         savings = await _calculate_actual_savings(rec)
 
-    # (7000 - 3500) / 7 * 30 = 1500
-    assert savings == 1500
+    # (7000 - 3500) / 7 * 30 = 15000
+    assert savings == 15000
     assert mock_ch.query.call_count == 2
 
 
@@ -112,9 +112,9 @@ def test_field_reference_correct():
     import ast
     import pathlib
 
-    src = pathlib.Path(
-        "/Users/gauravdagde/Projects/preto.ai/observe/preto-api/app/workers/tasks/savings_tracking_task.py"
-    ).read_text()
+    # Use relative path from project root (works on any machine)
+    src = pathlib.Path(__file__).resolve().parents[2] / "app" / "workers" / "tasks" / "savings_tracking_task.py"
+    src = src.read_text()
 
     tree = ast.parse(src)
 

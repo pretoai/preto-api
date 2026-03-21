@@ -159,7 +159,7 @@ def test_tier_meets_minimum() -> None:
 @pytest.mark.asyncio
 async def test_set_override() -> None:
     """set_override writes correct key/value to Redis."""
-    with patch("app.services.feature_flags.set_cache", new_callable=AsyncMock) as mock_set:
+    with patch("app.core.redis.set_cache", new_callable=AsyncMock) as mock_set:
         await set_override(workspace_id=10, flag_name="semantic_caching", enabled=True)
         mock_set.assert_called_once_with("ff:10:semantic_caching", "1", ttl=86400 * 30)
 
@@ -168,6 +168,6 @@ async def test_set_override() -> None:
 @pytest.mark.asyncio
 async def test_remove_override() -> None:
     """remove_override deletes the correct Redis key."""
-    with patch("app.services.feature_flags.delete_cache", new_callable=AsyncMock) as mock_del:
+    with patch("app.core.redis.delete_cache", new_callable=AsyncMock) as mock_del:
         await remove_override(workspace_id=10, flag_name="semantic_caching")
         mock_del.assert_called_once_with("ff:10:semantic_caching")

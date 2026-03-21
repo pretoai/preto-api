@@ -343,38 +343,38 @@ async def get_cache_stats(
     workspace: Workspace = Depends(get_current_workspace),
 ) -> CacheStatsResponse:
     """Get cache hit/miss statistics from ClickHouse."""
-    from app.core.clickhouse import get_clickhouse
+    from app.core.clickhouse import get_clickhouse_client
 
     try:
-        ch = await get_clickhouse()
-        result = await ch.execute(
+        ch = get_clickhouse_client()
+        result = ch.query(
             """
             SELECT
                 count(*) as total,
                 countIf(cache_hit = true) as hits
             FROM llm_requests
-            WHERE workspace_id = %(ws_id)s
+            WHERE workspace_id = {ws_id:UInt32}
               AND timestamp >= now() - INTERVAL 30 DAY
             """,
-            {"ws_id": workspace.id},
+            parameters={"ws_id": workspace.id},
         )
-        row = result[0] if result else (0, 0)
+        row = result.first_row if result.row_count > 0 else [0, 0]
         total = int(row[0])
         hits = int(row[1])
         misses = total - hits
         hit_rate = hits / total if total > 0 else 0.0
 
         # Estimate savings: average cost per request * cache hits
-        cost_result = await ch.execute(
+        cost_result = ch.query(
             """
             SELECT avg(cost_usd) FROM llm_requests
-            WHERE workspace_id = %(ws_id)s
+            WHERE workspace_id = {ws_id:UInt32}
               AND timestamp >= now() - INTERVAL 30 DAY
               AND cache_hit = false
             """,
-            {"ws_id": workspace.id},
+            parameters={"ws_id": workspace.id},
         )
-        avg_cost = float(cost_result[0][0]) if cost_result and cost_result[0][0] else 0.0
+        avg_cost = float(cost_result.first_row[0]) if cost_result.row_count > 0 and cost_result.first_row[0] else 0.0
 
         return CacheStatsResponse(
             total_requests=total,
