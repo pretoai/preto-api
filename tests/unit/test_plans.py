@@ -238,3 +238,44 @@ def test_all_tiers_have_configs() -> None:
     """Every PlanTier member has a corresponding PLAN_CONFIGS entry."""
     for tier in PlanTier:
         assert tier in PLAN_CONFIGS, f"Missing config for {tier}"
+
+
+# ---------------------------------------------------------------------------
+# INR pricing (Razorpay billing amounts)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_free_plan_inr_price_is_zero() -> None:
+    """TC-PLAN-U-009: Free plan INR price is zero."""
+    assert PLAN_CONFIGS[PlanTier.FREE].price_inr_monthly == 0.0
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "tier, expected_inr",
+    [
+        (PlanTier.PRO, 3999.0),
+        (PlanTier.BUSINESS, 15999.0),
+        (PlanTier.SCALE, 79999.0),
+    ],
+)
+def test_paid_plan_inr_prices(tier: PlanTier, expected_inr: float) -> None:
+    """TC-PLAN-U-010: Paid plan INR prices match Razorpay setup amounts."""
+    assert PLAN_CONFIGS[tier].price_inr_monthly == expected_inr
+
+
+@pytest.mark.unit
+def test_inr_prices_increase_with_tier() -> None:
+    """TC-PLAN-U-011: INR prices increase with tier level."""
+    tiers = [PlanTier.FREE, PlanTier.PRO, PlanTier.BUSINESS, PlanTier.SCALE]
+    inr_prices = [PLAN_CONFIGS[t].price_inr_monthly for t in tiers]
+    assert inr_prices == sorted(inr_prices)
+
+
+@pytest.mark.unit
+def test_same_tier_neither_upgrade_nor_downgrade() -> None:
+    """TC-PLAN-U-012: Same tier is neither upgrade nor downgrade."""
+    for tier in PlanTier:
+        assert is_upgrade(tier, tier) is False
+        assert is_downgrade(tier, tier) is False

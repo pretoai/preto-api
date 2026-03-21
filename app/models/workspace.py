@@ -11,6 +11,7 @@ from app.core.constants import PlanTier
 from app.models.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from app.models.guardrail import GuardrailConfig
     from app.models.payment_event import PaymentEvent
     from app.models.routing import RoutingConfig
     from app.models.subscription import Subscription
@@ -73,6 +74,10 @@ class Workspace(Base, TimestampMixin):
         nullable=True,  # in USD
     )
 
+    # Token-based rate limiting (WS12)
+    tpm_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    rpm_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
     # Status
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -84,6 +89,9 @@ class Workspace(Base, TimestampMixin):
     )
     routing_config: Mapped["RoutingConfig | None"] = relationship(
         "RoutingConfig", back_populates="workspace", uselist=False, cascade="all, delete-orphan"
+    )
+    guardrail_config: Mapped["GuardrailConfig | None"] = relationship(
+        "GuardrailConfig", back_populates="workspace", uselist=False, cascade="all, delete-orphan"
     )
     subscriptions: Mapped[list["Subscription"]] = relationship(
         "Subscription", back_populates="workspace", cascade="all, delete-orphan"

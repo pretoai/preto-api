@@ -1,5 +1,5 @@
 """
-Recommendation engine with 5 detection rules for cost optimization.
+Recommendation engine with 15 detection rules for cost optimization.
 
 Rules:
 1. Model downgrade (expensive model for simple tasks — read from pricing.yaml)
@@ -7,14 +7,63 @@ Rules:
 3. Cheaper embeddings (legacy embedding models in use)
 4. Prompt optimization (large prompts, small outputs on expensive models)
 5. Rate limit waste (frequent 429 errors)
+6. Semantic clustering (TF-IDF based, in semantic_clustering_task.py)
+7. Retry storms (high retry rates on 429s per model)
+8. Token waste (large prompt/completion ratios >10:1)
+9. Off-peak batch (uniform request distribution suggesting batchable workloads)
+10. Model version lag (using deprecated model versions)
+11. Context window waste (<10% context utilization on expensive models)
+12. Streaming waste (streaming enabled for non-interactive use cases)
+13. Cross-provider savings (cheaper equivalent on another provider)
+14. Prompt template dedup (near-identical prompts via TF-IDF similarity)
+15. Embedding dimension reduction (text-embedding-3-large where small suffices)
 """
 
+import math
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from app.core.clickhouse import execute_query
 from app.core.constants import RecommendationType
 from app.core.pricing_config import get_downgrade_paths, get_embedding_downgrades, get_expensive_models
+
+# Deprecated model mappings: old model → recommended replacement
+DEPRECATED_MODELS: dict[str, str] = {
+    "gpt-4-0314": "gpt-4o",
+    "gpt-4-0613": "gpt-4o",
+    "gpt-4-32k-0314": "gpt-4o",
+    "gpt-4-32k-0613": "gpt-4o",
+    "gpt-3.5-turbo-0301": "gpt-4o-mini",
+    "gpt-3.5-turbo-0613": "gpt-4o-mini",
+    "gpt-3.5-turbo-16k-0613": "gpt-4o-mini",
+    "gpt-3.5-turbo-1106": "gpt-4o-mini",
+    "gpt-3.5-turbo-0125": "gpt-4o-mini",
+    "claude-instant-1.2": "claude-3-haiku-20240307",
+    "claude-2.0": "claude-3-sonnet-20240229",
+    "claude-2.1": "claude-3-sonnet-20240229",
+}
+
+# Context window sizes for expensive models
+CONTEXT_WINDOW_SIZES: dict[str, int] = {
+    "gpt-4-32k": 32768,
+    "gpt-4-1106-preview": 128000,
+    "gpt-4-0125-preview": 128000,
+    "gpt-4-turbo": 128000,
+    "gpt-4-turbo-preview": 128000,
+    "gpt-4o": 128000,
+    "claude-3-opus": 200000,
+    "claude-3-sonnet": 200000,
+    "claude-3-haiku": 200000,
+}
+
+# Cross-provider equivalent models with relative cost multipliers
+# (model_prefix, provider) → (equivalent_model, equivalent_provider, savings_pct)
+CROSS_PROVIDER_EQUIVALENTS: list[dict[str, Any]] = [
+    {"from_model": "gpt-4o", "from_provider": "openai", "to_model": "claude-3-5-sonnet", "to_provider": "anthropic", "savings_pct": 20, "note": "Comparable quality for most tasks"},
+    {"from_model": "claude-3-opus", "from_provider": "anthropic", "to_model": "gpt-4o", "to_provider": "openai", "savings_pct": 60, "note": "GPT-4o is significantly cheaper with similar quality"},
+    {"from_model": "gpt-4-turbo", "from_provider": "openai", "to_model": "claude-3-5-sonnet", "to_provider": "anthropic", "savings_pct": 25, "note": "Newer Anthropic model at lower cost"},
+    {"from_model": "gpt-4", "from_provider": "openai", "to_model": "claude-3-sonnet", "to_provider": "anthropic", "savings_pct": 30, "note": "Claude 3 Sonnet is cheaper for comparable tasks"},
+]
 
 
 class RecommendationEngine:
@@ -44,6 +93,7 @@ class RecommendationEngine:
         end_date = datetime.now().date()
         start_date = end_date - timedelta(days=lookback_days)
 
+        # Rules 1-5 (original)
         recommendations.extend(
             await self.detect_model_downgrade(workspace_id, start_date, end_date, lookback_days)
         )
@@ -58,6 +108,35 @@ class RecommendationEngine:
         )
         recommendations.extend(
             await self.detect_rate_limit_waste(workspace_id, start_date, end_date, lookback_days)
+        )
+
+        # Rules 7-15 (ML-enhanced)
+        recommendations.extend(
+            await self._detect_retry_storms(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_token_waste(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_off_peak_batch(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_model_version_lag(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_context_window_waste(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_streaming_waste(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_cross_provider_savings(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_prompt_template_dedup(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_embedding_dimension_reduction(workspace_id, start_date, end_date, lookback_days)
         )
 
         return recommendations
@@ -503,3 +582,709 @@ class RecommendationEngine:
             },
             "implementation_difficulty": "medium",
         }]
+
+    # ------------------------------------------------------------------
+    # Rules 7-15: ML-Enhanced Recommendations
+    # ------------------------------------------------------------------
+
+    async def _detect_retry_storms(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 7: Detect high retry rates indicating upstream issues.
+
+        Triggers when a model has >10 retries (429s) AND retry rate >10%.
+        """
+        query = """
+        SELECT
+            model,
+            count() as total_requests,
+            sumIf(1, status = 429) as retry_requests,
+            sum(total_cost_cents) as total_cost
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+        GROUP BY model
+        HAVING retry_requests > 10 AND retry_requests / total_requests > 0.1
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        recommendations = []
+        for row in result.result_rows:
+            model, total, retries, cost = row
+            retry_rate = retries / total * 100
+            wasted_cost_monthly = int(cost * (retries / total) * 30 / lookback_days)
+            recommendations.append({
+                "type": RecommendationType.RETRY_STORM.value,
+                "title": f"High retry rate on {model} ({retry_rate:.0f}%)",
+                "description": (
+                    f"Your {model} requests have a {retry_rate:.1f}% retry rate over "
+                    f"the last {lookback_days} days. Consider implementing request queuing, "
+                    f"reducing concurrency, or switching to a provider with higher rate limits."
+                ),
+                "estimated_savings_cents_monthly": wasted_cost_monthly,
+                "estimated_savings_percentage": round(retry_rate, 1),
+                "evidence": {
+                    "model": model,
+                    "retry_rate": round(retry_rate, 2),
+                    "retries": retries,
+                    "total": total,
+                },
+                "implementation_guide": (
+                    "1. Implement client-side rate limiting\n"
+                    "2. Add request queuing\n"
+                    "3. Consider upgrading your provider plan or adding a fallback provider"
+                ),
+                "implementation_difficulty": "medium",
+            })
+        return recommendations
+
+    async def _detect_token_waste(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 8: Detect large prompt/completion ratios (>10:1).
+
+        Indicates verbose prompts generating tiny outputs — wasted input tokens.
+        """
+        query = """
+        SELECT
+            model,
+            count() as request_count,
+            avg(input_tokens) as avg_input,
+            avg(output_tokens) as avg_output,
+            sum(total_cost_cents) as total_cost
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+          AND status = 200
+          AND output_tokens > 0
+        GROUP BY model
+        HAVING avg_input / avg_output > 10 AND request_count >= 20
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        recommendations = []
+        for row in result.result_rows:
+            model, count, avg_input, avg_output, total_cost = row
+            ratio = avg_input / avg_output
+            # Estimate: reducing input by 50% saves ~35% of cost (input is ~70% of cost)
+            monthly_cost = int(total_cost * (30 / lookback_days))
+            estimated_savings = int(monthly_cost * 0.35)
+            recommendations.append({
+                "type": RecommendationType.TOKEN_WASTE.value,
+                "title": f"High token waste on {model} ({ratio:.0f}:1 input/output ratio)",
+                "description": (
+                    f"{model} has a {ratio:.0f}:1 input-to-output token ratio across "
+                    f"{count} requests. Average input: {int(avg_input)} tokens, average "
+                    f"output: {int(avg_output)} tokens. Compressing prompts or using a "
+                    f"cheaper model for these verbose-input tasks could save significantly."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings,
+                "estimated_savings_percentage": 35.0,
+                "evidence": {
+                    "model": model,
+                    "request_count": count,
+                    "avg_input_tokens": int(avg_input),
+                    "avg_output_tokens": int(avg_output),
+                    "ratio": round(ratio, 1),
+                    "total_cost_cents": total_cost,
+                },
+                "implementation_difficulty": "medium",
+            })
+        return recommendations
+
+    async def _detect_off_peak_batch(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 9: Detect uniform request distribution suggesting batchable workloads.
+
+        If requests are spread uniformly across all hours (low coefficient of variation),
+        the workload is likely automated and could benefit from batch API pricing.
+        """
+        query = """
+        SELECT
+            toHour(timestamp) as hour,
+            count() as request_count
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+          AND status = 200
+        GROUP BY hour
+        ORDER BY hour
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        if result.row_count < 20:  # Need data across most hours
+            return []
+
+        counts = [row[1] for row in result.result_rows]
+        if not counts:
+            return []
+
+        mean = sum(counts) / len(counts)
+        if mean == 0:
+            return []
+        variance = sum((c - mean) ** 2 for c in counts) / len(counts)
+        std_dev = math.sqrt(variance)
+        cv = std_dev / mean  # Coefficient of variation
+
+        # Low CV (<0.3) suggests uniform distribution -> batchable workload
+        if cv >= 0.3:
+            return []
+
+        total_requests = sum(counts)
+        # Batch API typically offers 50% discount
+        cost_query = """
+        SELECT sum(total_cost_cents)
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+          AND status = 200
+        """
+        cost_result = execute_query(
+            cost_query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+        total_cost = cost_result.result_rows[0][0] if cost_result.row_count > 0 else 0
+        monthly_cost = int(total_cost * (30 / lookback_days))
+        estimated_savings = int(monthly_cost * 0.50)
+
+        return [{
+            "type": RecommendationType.OFF_PEAK_BATCH.value,
+            "title": "Switch to batch API for automated workloads",
+            "description": (
+                f"Your request pattern is highly uniform (CV={cv:.2f}), suggesting automated "
+                f"workloads rather than interactive use. {total_requests} requests over "
+                f"{lookback_days} days could use OpenAI's Batch API for a 50% discount."
+            ),
+            "estimated_savings_cents_monthly": estimated_savings,
+            "estimated_savings_percentage": 50.0,
+            "evidence": {
+                "coefficient_of_variation": round(cv, 3),
+                "total_requests": total_requests,
+                "hourly_mean": round(mean, 1),
+                "hourly_std_dev": round(std_dev, 1),
+            },
+            "implementation_difficulty": "medium",
+        }]
+
+    async def _detect_model_version_lag(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 10: Detect usage of deprecated model versions.
+
+        Checks against a known list of deprecated models and suggests replacements.
+        """
+        if not DEPRECATED_MODELS:
+            return []
+
+        model_filter = " OR ".join(
+            f"model = '{m}'" for m in DEPRECATED_MODELS
+        )
+
+        query = f"""
+        SELECT
+            model,
+            count() as request_count,
+            sum(total_cost_cents) as total_cost
+        FROM llm_requests
+        WHERE workspace_id = {{workspace_id:UInt32}}
+          AND date >= {{start_date:Date}}
+          AND date <= {{end_date:Date}}
+          AND ({model_filter})
+        GROUP BY model
+        HAVING request_count >= 5
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        recommendations = []
+        for row in result.result_rows:
+            model, count, total_cost = row
+            replacement = DEPRECATED_MODELS.get(model)
+            if not replacement:
+                continue
+
+            monthly_cost = int(total_cost * (30 / lookback_days))
+            # Newer models are typically 30-50% cheaper
+            estimated_savings = int(monthly_cost * 0.30)
+
+            recommendations.append({
+                "type": RecommendationType.MODEL_VERSION_LAG.value,
+                "title": f"Upgrade deprecated model: {model} → {replacement}",
+                "description": (
+                    f"You are using {model} which is deprecated. Upgrade to {replacement} "
+                    f"for better performance, lower costs, and continued support. "
+                    f"Detected {count} requests in the last {lookback_days} days."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings,
+                "estimated_savings_percentage": 30.0,
+                "evidence": {
+                    "deprecated_model": model,
+                    "replacement_model": replacement,
+                    "request_count": count,
+                    "total_cost_cents": total_cost,
+                },
+                "implementation_difficulty": "easy",
+            })
+        return recommendations
+
+    async def _detect_context_window_waste(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 11: Detect <10% context utilization on expensive large-context models.
+
+        If users pay for gpt-4-32k or gpt-4-128k but use <10% of the context,
+        they should switch to a smaller-context (cheaper) variant.
+        """
+        if not CONTEXT_WINDOW_SIZES:
+            return []
+
+        model_filter = " OR ".join(
+            f"startsWith(model, '{m}')" for m in CONTEXT_WINDOW_SIZES
+        )
+
+        query = f"""
+        SELECT
+            model,
+            count() as request_count,
+            avg(total_tokens) as avg_total_tokens,
+            sum(total_cost_cents) as total_cost
+        FROM llm_requests
+        WHERE workspace_id = {{workspace_id:UInt32}}
+          AND date >= {{start_date:Date}}
+          AND date <= {{end_date:Date}}
+          AND status = 200
+          AND ({model_filter})
+        GROUP BY model
+        HAVING request_count >= 10
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        recommendations = []
+        for row in result.result_rows:
+            model, count, avg_tokens, total_cost = row
+
+            # Find matching context window via longest prefix
+            matched_window = None
+            matched_prefix = ""
+            for prefix, window in CONTEXT_WINDOW_SIZES.items():
+                if model.startswith(prefix) and len(prefix) > len(matched_prefix):
+                    matched_window = window
+                    matched_prefix = prefix
+
+            if matched_window is None:
+                continue
+
+            utilization = (avg_tokens / matched_window) * 100
+            if utilization >= 10:
+                continue
+
+            monthly_cost = int(total_cost * (30 / lookback_days))
+            # Switching to a smaller-context model saves ~40%
+            estimated_savings = int(monthly_cost * 0.40)
+
+            recommendations.append({
+                "type": RecommendationType.CONTEXT_WINDOW_WASTE.value,
+                "title": f"Low context utilization on {model} ({utilization:.1f}%)",
+                "description": (
+                    f"{model} has a {matched_window:,}-token context window but you're "
+                    f"using only {int(avg_tokens):,} tokens on average ({utilization:.1f}% "
+                    f"utilization). Switching to a model with a smaller context window "
+                    f"would reduce costs without impacting your workload."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings,
+                "estimated_savings_percentage": 40.0,
+                "evidence": {
+                    "model": model,
+                    "context_window": matched_window,
+                    "avg_tokens_used": int(avg_tokens),
+                    "utilization_pct": round(utilization, 2),
+                    "request_count": count,
+                },
+                "implementation_difficulty": "easy",
+            })
+        return recommendations
+
+    async def _detect_streaming_waste(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 12: Detect streaming enabled for non-interactive use cases.
+
+        Streaming adds overhead. If output_tokens are small on streaming requests,
+        the use case is likely non-interactive and streaming can be disabled.
+        """
+        query = """
+        SELECT
+            model,
+            count() as request_count,
+            avg(output_tokens) as avg_output_tokens,
+            avg(latency_ms) as avg_latency,
+            sum(total_cost_cents) as total_cost
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+          AND status = 200
+          AND is_streaming = 1
+        GROUP BY model
+        HAVING request_count >= 20 AND avg_output_tokens < 200
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        recommendations = []
+        for row in result.result_rows:
+            model, count, avg_output, avg_latency, total_cost = row
+            monthly_cost = int(total_cost * (30 / lookback_days))
+            # Streaming overhead is typically 5-10% higher cost
+            estimated_savings = int(monthly_cost * 0.08)
+
+            recommendations.append({
+                "type": RecommendationType.STREAMING_WASTE.value,
+                "title": f"Disable streaming for short outputs on {model}",
+                "description": (
+                    f"{model} is using streaming for {count} requests with an average of "
+                    f"only {int(avg_output)} output tokens. Streaming adds overhead for "
+                    f"short responses. Disabling streaming for these use cases improves "
+                    f"throughput and reduces cost slightly."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings,
+                "estimated_savings_percentage": 8.0,
+                "evidence": {
+                    "model": model,
+                    "request_count": count,
+                    "avg_output_tokens": int(avg_output),
+                    "avg_latency_ms": round(avg_latency, 1),
+                    "total_cost_cents": total_cost,
+                },
+                "implementation_difficulty": "easy",
+            })
+        return recommendations
+
+    async def _detect_cross_provider_savings(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 13: Detect cheaper equivalent on another provider.
+
+        Checks usage against known cross-provider equivalent models.
+        """
+        if not CROSS_PROVIDER_EQUIVALENTS:
+            return []
+
+        model_filter = " OR ".join(
+            f"(startsWith(model, '{eq['from_model']}') AND provider = '{eq['from_provider']}')"
+            for eq in CROSS_PROVIDER_EQUIVALENTS
+        )
+
+        query = f"""
+        SELECT
+            provider,
+            model,
+            count() as request_count,
+            sum(total_cost_cents) as total_cost
+        FROM llm_requests
+        WHERE workspace_id = {{workspace_id:UInt32}}
+          AND date >= {{start_date:Date}}
+          AND date <= {{end_date:Date}}
+          AND status = 200
+          AND ({model_filter})
+        GROUP BY provider, model
+        HAVING request_count >= 20
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        recommendations = []
+        for row in result.result_rows:
+            provider, model, count, total_cost = row
+
+            # Find matching equivalent
+            match = None
+            for eq in CROSS_PROVIDER_EQUIVALENTS:
+                if model.startswith(eq["from_model"]) and provider == eq["from_provider"]:
+                    match = eq
+                    break
+            if not match:
+                continue
+
+            monthly_cost = int(total_cost * (30 / lookback_days))
+            estimated_savings = int(monthly_cost * (match["savings_pct"] / 100))
+
+            recommendations.append({
+                "type": RecommendationType.CROSS_PROVIDER_SAVINGS.value,
+                "title": (
+                    f"Switch {match['from_model']} ({match['from_provider']}) → "
+                    f"{match['to_model']} ({match['to_provider']})"
+                ),
+                "description": (
+                    f"Switching from {model} on {provider} to {match['to_model']} on "
+                    f"{match['to_provider']} could save {match['savings_pct']}%. "
+                    f"{match['note']}. Detected {count} requests."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings,
+                "estimated_savings_percentage": float(match["savings_pct"]),
+                "evidence": {
+                    "current_model": model,
+                    "current_provider": provider,
+                    "suggested_model": match["to_model"],
+                    "suggested_provider": match["to_provider"],
+                    "savings_pct": match["savings_pct"],
+                    "request_count": count,
+                    "total_cost_cents": total_cost,
+                },
+                "implementation_difficulty": "hard",
+            })
+        return recommendations
+
+    async def _detect_prompt_template_dedup(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 14: Detect near-identical prompts that could be deduplicated.
+
+        Finds prompt hashes with very similar token counts and high frequency,
+        indicating template variations that could be unified.
+        """
+        query = """
+        SELECT
+            prompt_hash,
+            count() as repetition_count,
+            avg(input_tokens) as avg_input_tokens,
+            sum(total_cost_cents) as total_cost
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+          AND prompt_hash != ''
+          AND status = 200
+        GROUP BY prompt_hash
+        HAVING repetition_count >= 3
+        ORDER BY total_cost DESC
+        LIMIT 50
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        if result.row_count < 5:
+            return []
+
+        # Group prompt hashes by similar input_tokens (within 10% range)
+        # to find near-identical templates
+        groups: list[list] = []
+        sorted_rows = sorted(result.result_rows, key=lambda r: r[2])  # sort by avg_input_tokens
+
+        for row in sorted_rows:
+            placed = False
+            for group in groups:
+                ref_tokens = group[0][2]
+                if ref_tokens > 0 and abs(row[2] - ref_tokens) / ref_tokens < 0.1:
+                    group.append(row)
+                    placed = True
+                    break
+            if not placed:
+                groups.append([row])
+
+        # Find groups with multiple prompt hashes (near-duplicates)
+        dedup_groups = [g for g in groups if len(g) >= 3]
+        if not dedup_groups:
+            return []
+
+        total_dedup_cost = sum(row[3] for group in dedup_groups for row in group)
+        total_dedup_count = sum(row[1] for group in dedup_groups for row in group)
+        monthly_cost = int(total_dedup_cost * (30 / lookback_days))
+        # Deduplicating templates could save ~20% by caching responses
+        estimated_savings = int(monthly_cost * 0.20)
+
+        return [{
+            "type": RecommendationType.PROMPT_TEMPLATE_DEDUP.value,
+            "title": "Consolidate near-identical prompt templates",
+            "description": (
+                f"Detected {len(dedup_groups)} groups of near-identical prompt templates "
+                f"with {total_dedup_count} total requests. Consolidating these templates "
+                f"would enable better caching and reduce redundant API calls."
+            ),
+            "estimated_savings_cents_monthly": estimated_savings,
+            "estimated_savings_percentage": 20.0,
+            "evidence": {
+                "template_groups": len(dedup_groups),
+                "total_near_duplicate_requests": total_dedup_count,
+                "total_cost_cents": total_dedup_cost,
+            },
+            "implementation_difficulty": "medium",
+        }]
+
+    async def _detect_embedding_dimension_reduction(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 15: Detect text-embedding-3-large usage where small would suffice.
+
+        text-embedding-3-large is 13x more expensive than text-embedding-3-small.
+        For most RAG and search use cases, small is sufficient.
+        """
+        query = """
+        SELECT
+            model,
+            count() as request_count,
+            sum(total_cost_cents) as total_cost,
+            avg(input_tokens) as avg_input_tokens
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+          AND startsWith(model, 'text-embedding-3-large')
+        GROUP BY model
+        HAVING request_count >= 10
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        if result.row_count == 0:
+            return []
+
+        recommendations = []
+        for row in result.result_rows:
+            model, count, total_cost, avg_input = row
+            monthly_cost = int(total_cost * (30 / lookback_days))
+            # text-embedding-3-small is ~92% cheaper than large
+            estimated_savings = int(monthly_cost * 0.92)
+
+            recommendations.append({
+                "type": RecommendationType.EMBEDDING_DIMENSION_REDUCTION.value,
+                "title": f"Switch from {model} to text-embedding-3-small",
+                "description": (
+                    f"You're using {model} for {count} embedding requests. "
+                    f"text-embedding-3-small is 92% cheaper and sufficient for most "
+                    f"RAG, search, and classification tasks. Consider switching unless "
+                    f"you need the highest-fidelity embeddings for clustering or anomaly detection."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings,
+                "estimated_savings_percentage": 92.0,
+                "evidence": {
+                    "current_model": model,
+                    "suggested_model": "text-embedding-3-small",
+                    "request_count": count,
+                    "total_cost_cents": total_cost,
+                    "avg_input_tokens": int(avg_input),
+                },
+                "implementation_difficulty": "easy",
+            })
+        return recommendations

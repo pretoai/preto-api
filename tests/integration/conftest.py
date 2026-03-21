@@ -67,15 +67,21 @@ def mock_email_service():
     with patch("app.services.email_service.EmailService.send_verification_email", new_callable=AsyncMock) as mock_verify, \
          patch("app.services.email_service.EmailService.send_password_reset_email", new_callable=AsyncMock) as mock_reset, \
          patch("app.services.email_service.EmailService.send_invite_email", new_callable=AsyncMock) as mock_invite, \
+         patch("app.services.email_service.EmailService.send_welcome_email", new_callable=AsyncMock) as mock_welcome, \
+         patch("app.services.email_service.EmailService.send_contact_request_email", new_callable=AsyncMock) as mock_contact, \
          patch("app.services.email_service.EmailService.send_email", new_callable=AsyncMock) as mock_send:
         mock_verify.return_value = True
         mock_reset.return_value = True
         mock_invite.return_value = True
+        mock_welcome.return_value = True
+        mock_contact.return_value = True
         mock_send.return_value = True
         yield {
             "verify": mock_verify,
             "reset": mock_reset,
             "invite": mock_invite,
+            "welcome": mock_welcome,
+            "contact": mock_contact,
             "send": mock_send,
         }
 

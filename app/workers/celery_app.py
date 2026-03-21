@@ -49,6 +49,7 @@ celery_app.autodiscover_tasks(
         "app.workers.tasks.savings_aggregation_task",
         "app.workers.tasks.semantic_clustering_task",
         "app.workers.tasks.billing_tasks",
+        "app.workers.tasks.dispatch_notification_task",
     ]
 )
 

@@ -10,6 +10,21 @@ class PretoKeyCreate(BaseModel):
 
     name: str = Field(..., min_length=1, max_length=255, description="Key name")
     description: str | None = Field(None, max_length=1000, description="Optional description")
+    monthly_budget_usd: float | None = Field(None, ge=0, description="Monthly budget in USD")
+    tpm_limit: int | None = Field(None, ge=0, description="Tokens per minute limit")
+    rpm_limit: int | None = Field(None, ge=0, description="Requests per minute limit")
+    allowed_models: list[str] | None = Field(None, description="List of allowed model names")
+
+
+class PretoKeyUpdate(BaseModel):
+    """Request to update Preto API key settings."""
+
+    name: str | None = Field(None, min_length=1, max_length=255, description="Key name")
+    description: str | None = Field(None, max_length=1000, description="Optional description")
+    monthly_budget_usd: float | None = Field(None, ge=0, description="Monthly budget in USD")
+    tpm_limit: int | None = Field(None, ge=0, description="Tokens per minute limit")
+    rpm_limit: int | None = Field(None, ge=0, description="Requests per minute limit")
+    allowed_models: list[str] | None = Field(None, description="List of allowed model names")
 
 
 class PretoKeyResponse(BaseModel):
@@ -23,6 +38,10 @@ class PretoKeyResponse(BaseModel):
     is_active: bool
     created_at: str
     last_used_at: str | None
+    monthly_budget_usd: float | None = None
+    tpm_limit: int | None = None
+    rpm_limit: int | None = None
+    allowed_models: list[str] | None = None
 
 
 class PretoKeyCreateResponse(BaseModel):

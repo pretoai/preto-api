@@ -55,6 +55,15 @@ class RecommendationType(StrEnum):
     RATE_LIMIT_WASTE = "rate_limit_waste"
     CHEAPER_EMBEDDINGS = "cheaper_embeddings"
     PROMPT_OPTIMIZATION = "prompt_optimization"
+    RETRY_STORM = "retry_storm"
+    TOKEN_WASTE = "token_waste"
+    OFF_PEAK_BATCH = "off_peak_batch"
+    MODEL_VERSION_LAG = "model_version_lag"
+    CONTEXT_WINDOW_WASTE = "context_window_waste"
+    STREAMING_WASTE = "streaming_waste"
+    CROSS_PROVIDER_SAVINGS = "cross_provider_savings"
+    PROMPT_TEMPLATE_DEDUP = "prompt_template_dedup"
+    EMBEDDING_DIMENSION_REDUCTION = "embedding_dimension_reduction"
 
 
 class RecommendationStatus(StrEnum):
@@ -176,6 +185,15 @@ PLAN_LIMITS = {
             RecommendationType.RATE_LIMIT_WASTE,
             RecommendationType.CHEAPER_EMBEDDINGS,
             RecommendationType.PROMPT_OPTIMIZATION,
+            RecommendationType.RETRY_STORM,
+            RecommendationType.TOKEN_WASTE,
+            RecommendationType.OFF_PEAK_BATCH,
+            RecommendationType.MODEL_VERSION_LAG,
+            RecommendationType.CONTEXT_WINDOW_WASTE,
+            RecommendationType.STREAMING_WASTE,
+            RecommendationType.CROSS_PROVIDER_SAVINGS,
+            RecommendationType.PROMPT_TEMPLATE_DEDUP,
+            RecommendationType.EMBEDDING_DIMENSION_REDUCTION,
         ],
         "features": {
             "custom_provider_keys": True,
