@@ -3,7 +3,19 @@
 from celery import Celery
 from celery.schedules import crontab
 
+import sentry_sdk
+
 from app.config import settings
+
+if settings.sentry_dsn:
+    sentry_sdk.init(
+        dsn=settings.sentry_dsn,
+        environment=settings.environment,
+        release="preto-api@0.1.0",
+        send_default_pii=True,
+        enable_logs=True,
+        traces_sample_rate=0.1 if settings.is_production else 1.0,
+    )
 
 # Create Celery app
 celery_app = Celery(

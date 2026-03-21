@@ -31,11 +31,25 @@ from app.api.v1.workspaces import router as workspaces_router
 from app.api.v1.forecasting import router as forecasting_router
 from app.api.v1.comparison import router as comparison_router
 from app.api.v1.cost_allocation import router as cost_allocation_router
+import sentry_sdk
+
 from app.config import settings
 from app.core.clickhouse import close_clickhouse, init_clickhouse
 from app.core.database import close_db, init_db
 from app.core.db_utils import fix_sequences
 from app.core.redis import close_redis, init_redis
+
+if settings.sentry_dsn:
+    sentry_sdk.init(
+        dsn=settings.sentry_dsn,
+        environment=settings.environment,
+        release="preto-api@0.1.0",
+        send_default_pii=True,
+        enable_logs=True,
+        traces_sample_rate=0.1 if settings.is_production else 1.0,
+        profile_session_sample_rate=0.1 if settings.is_production else 1.0,
+        profile_lifecycle="trace",
+    )
 
 
 @asynccontextmanager
