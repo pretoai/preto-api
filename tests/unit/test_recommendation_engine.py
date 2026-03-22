@@ -529,7 +529,7 @@ async def test_generate_recommendations_aggregates_all_types() -> None:
         "detect_rate_limit_waste": AsyncMock(return_value=dummy_rec(RecommendationType.RATE_LIMIT_WASTE.value)),
     }
 
-    # Patch all 9 WS3 new detect methods (return empty so they don't hit ClickHouse)
+    # Patch all WS3 + Phase 2 ICP detect methods (return empty so they don't hit ClickHouse)
     ws3_methods = [
         "_detect_retry_storms",
         "_detect_token_waste",
@@ -540,6 +540,10 @@ async def test_generate_recommendations_aggregates_all_types() -> None:
         "_detect_cross_provider_savings",
         "_detect_prompt_template_dedup",
         "_detect_embedding_dimension_reduction",
+        "_detect_context_stuffing",
+        "_detect_tts_model_downgrade",
+        "_detect_tts_duplicate",
+        "_detect_agent_run_anomaly",
     ]
 
     for method_name in ws3_methods:
@@ -582,6 +586,10 @@ async def test_generate_recommendations_empty_when_all_detect_empty() -> None:
         "_detect_cross_provider_savings",
         "_detect_prompt_template_dedup",
         "_detect_embedding_dimension_reduction",
+        "_detect_context_stuffing",
+        "_detect_tts_model_downgrade",
+        "_detect_tts_duplicate",
+        "_detect_agent_run_anomaly",
     ]
     for method_name in all_methods:
         setattr(engine, method_name, AsyncMock(return_value=[]))
