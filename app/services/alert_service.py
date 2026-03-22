@@ -85,9 +85,11 @@ class AlertService:
             "id": rule.id,
             "name": rule.name,
             "type": rule.type,
+            "description": rule.description,
             "channels": rule.channels,
             "threshold_config": rule.threshold_config,
             "is_active": rule.is_active,
+            "cooldown_minutes": rule.cooldown_minutes,
             "created_at": rule.created_at.isoformat(),
         }
 
@@ -140,8 +142,12 @@ class AlertService:
             "id": rule.id,
             "name": rule.name,
             "type": rule.type,
+            "description": rule.description,
             "channels": rule.channels,
+            "threshold_config": rule.threshold_config,
             "is_active": rule.is_active,
+            "cooldown_minutes": rule.cooldown_minutes,
+            "created_at": rule.created_at.isoformat(),
         }
 
     async def delete_alert_rule(self, rule_id: int) -> None:
