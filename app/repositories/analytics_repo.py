@@ -452,3 +452,224 @@ class AnalyticsRepository:
             }
             for row in result.result_rows
         ]
+
+    # Agent Run Queries (Phase 2 ICP)
+
+    async def get_agent_runs(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        feature_tag: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Get paginated list of agent runs from agent_run_summary MV."""
+        feature_filter = ""
+        params: dict[str, Any] = {
+            "workspace_id": workspace_id,
+            "start_date": start_date,
+            "end_date": end_date,
+            "offset": (page - 1) * page_size,
+            "limit": page_size,
+        }
+        if feature_tag:
+            feature_filter = "AND feature_tag = {feature_tag:String}"
+            params["feature_tag"] = feature_tag
+
+        count_query = f"""
+        SELECT count(DISTINCT agent_run_id) as total
+        FROM llm_requests
+        WHERE workspace_id = {{workspace_id:UInt32}}
+          AND date >= {{start_date:Date}}
+          AND date <= {{end_date:Date}}
+          AND agent_run_id IS NOT NULL AND agent_run_id != ''
+          {feature_filter.replace('feature_tag', 'feature')}
+        """
+        count_result = execute_query(count_query, params)
+        total = count_result.first_row[0] if count_result.row_count > 0 else 0
+
+        query = f"""
+        SELECT
+            agent_run_id,
+            min(timestamp) as started_at,
+            max(timestamp) as ended_at,
+            count() as request_count,
+            sum(total_cost_cents) as total_cost_cents,
+            sum(prompt_tokens) as total_prompt_tokens,
+            sum(completion_tokens) as total_completion_tokens,
+            groupUniqArray(model) as models_used,
+            groupUniqArray(provider) as providers_used,
+            any(feature) as feature_tag
+        FROM llm_requests
+        WHERE workspace_id = {{workspace_id:UInt32}}
+          AND date >= {{start_date:Date}}
+          AND date <= {{end_date:Date}}
+          AND agent_run_id IS NOT NULL AND agent_run_id != ''
+          {feature_filter.replace('feature_tag', 'feature')}
+        GROUP BY agent_run_id
+        ORDER BY started_at DESC
+        LIMIT {{limit:UInt32}} OFFSET {{offset:UInt32}}
+        """
+
+        result = execute_query(query, params)
+
+        runs = []
+        for row in result.result_rows:
+            started = row[1]
+            ended = row[2]
+            duration_ms = int((ended - started).total_seconds() * 1000) if started and ended else 0
+            runs.append({
+                "agent_run_id": row[0],
+                "workspace_id": workspace_id,
+                "started_at": str(started),
+                "ended_at": str(ended),
+                "request_count": row[3],
+                "total_cost_cents": row[4],
+                "total_prompt_tokens": row[5],
+                "total_completion_tokens": row[6],
+                "models_used": list(row[7]) if row[7] else [],
+                "providers_used": list(row[8]) if row[8] else [],
+                "feature_tag": row[9] if row[9] else None,
+                "duration_ms": duration_ms,
+            })
+
+        return runs, total
+
+    async def get_agent_run_detail(
+        self,
+        workspace_id: int,
+        agent_run_id: str,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """Get detailed view of a single agent run with individual requests."""
+        # Summary
+        summary_query = """
+        SELECT
+            min(timestamp) as started_at,
+            max(timestamp) as ended_at,
+            count() as request_count,
+            sum(total_cost_cents) as total_cost_cents,
+            sum(prompt_tokens) as total_prompt_tokens,
+            sum(completion_tokens) as total_completion_tokens,
+            groupUniqArray(model) as models_used,
+            groupUniqArray(provider) as providers_used,
+            any(feature) as feature_tag
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND agent_run_id = {agent_run_id:String}
+        """
+        params = {"workspace_id": workspace_id, "agent_run_id": agent_run_id}
+        summary_result = execute_query(summary_query, params)
+
+        row = summary_result.first_row
+        started = row[0]
+        ended = row[1]
+        duration_ms = int((ended - started).total_seconds() * 1000) if started and ended else 0
+        summary = {
+            "agent_run_id": agent_run_id,
+            "workspace_id": workspace_id,
+            "started_at": str(started),
+            "ended_at": str(ended),
+            "request_count": row[2],
+            "total_cost_cents": row[3],
+            "total_prompt_tokens": row[4],
+            "total_completion_tokens": row[5],
+            "models_used": list(row[6]) if row[6] else [],
+            "providers_used": list(row[7]) if row[7] else [],
+            "feature_tag": row[8] if row[8] else None,
+            "duration_ms": duration_ms,
+        }
+
+        # Individual requests
+        requests_query = """
+        SELECT
+            request_id, timestamp, provider, model, feature,
+            prompt_tokens, completion_tokens, total_cost_cents,
+            latency_ms, status, context_utilization_pct
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND agent_run_id = {agent_run_id:String}
+        ORDER BY timestamp ASC
+        """
+        requests_result = execute_query(requests_query, params)
+
+        requests = [
+            {
+                "request_id": r[0],
+                "timestamp": str(r[1]),
+                "provider": r[2],
+                "model": r[3],
+                "feature": r[4],
+                "prompt_tokens": r[5],
+                "completion_tokens": r[6],
+                "total_cost_cents": r[7],
+                "latency_ms": r[8],
+                "status": r[9],
+                "context_utilization_pct": r[10],
+            }
+            for r in requests_result.result_rows
+        ]
+
+        return summary, requests
+
+    async def get_agent_run_stats(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        feature_tag: str | None = None,
+    ) -> dict[str, Any]:
+        """Get aggregate statistics for agent runs."""
+        feature_filter = ""
+        params: dict[str, Any] = {
+            "workspace_id": workspace_id,
+            "start_date": start_date,
+            "end_date": end_date,
+        }
+        if feature_tag:
+            feature_filter = "AND feature = {feature_tag:String}"
+            params["feature_tag"] = feature_tag
+
+        query = f"""
+        SELECT
+            count() as total_runs,
+            avg(run_cost) as avg_cost,
+            median(run_cost) as median_cost,
+            quantile(0.95)(run_cost) as p95_cost,
+            avg(run_requests) as avg_requests,
+            sum(run_cost) as total_cost
+        FROM (
+            SELECT
+                agent_run_id,
+                sum(total_cost_cents) as run_cost,
+                count() as run_requests
+            FROM llm_requests
+            WHERE workspace_id = {{workspace_id:UInt32}}
+              AND date >= {{start_date:Date}}
+              AND date <= {{end_date:Date}}
+              AND agent_run_id IS NOT NULL AND agent_run_id != ''
+              {feature_filter}
+            GROUP BY agent_run_id
+        )
+        """
+        result = execute_query(query, params)
+
+        if result.row_count == 0:
+            return {
+                "total_runs": 0,
+                "avg_cost_cents": 0.0,
+                "median_cost_cents": 0.0,
+                "p95_cost_cents": 0.0,
+                "avg_requests_per_run": 0.0,
+                "total_cost_cents": 0,
+            }
+
+        row = result.first_row
+        return {
+            "total_runs": row[0],
+            "avg_cost_cents": float(row[1]) if row[1] else 0.0,
+            "median_cost_cents": float(row[2]) if row[2] else 0.0,
+            "p95_cost_cents": float(row[3]) if row[3] else 0.0,
+            "avg_requests_per_run": float(row[4]) if row[4] else 0.0,
+            "total_cost_cents": int(row[5]) if row[5] else 0,
+        }

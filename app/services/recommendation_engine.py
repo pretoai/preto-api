@@ -1,5 +1,5 @@
 """
-Recommendation engine with 15 detection rules for cost optimization.
+Recommendation engine with 19 detection rules for cost optimization.
 
 Rules:
 1. Model downgrade (expensive model for simple tasks — read from pricing.yaml)
@@ -17,6 +17,10 @@ Rules:
 13. Cross-provider savings (cheaper equivalent on another provider)
 14. Prompt template dedup (near-identical prompts via TF-IDF similarity)
 15. Embedding dimension reduction (text-embedding-3-large where small suffices)
+16. Context stuffing (>80% context util with <100 completion tokens)
+17. TTS model downgrade (expensive TTS → cheaper alternatives)
+18. TTS duplicate (repeated TTS requests for same text)
+19. Agent run cost anomaly (runs >3x median cost)
 """
 
 import math
@@ -137,6 +141,20 @@ class RecommendationEngine:
         )
         recommendations.extend(
             await self._detect_embedding_dimension_reduction(workspace_id, start_date, end_date, lookback_days)
+        )
+
+        # Rules 16-19 (Phase 2 ICP)
+        recommendations.extend(
+            await self._detect_context_stuffing(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_tts_model_downgrade(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_tts_duplicate(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_agent_run_anomaly(workspace_id, start_date, end_date, lookback_days)
         )
 
         return recommendations
@@ -1287,4 +1305,430 @@ class RecommendationEngine:
                 },
                 "implementation_difficulty": "easy",
             })
+        return recommendations
+
+    # ── Phase 2 ICP Rules ──
+
+    async def _detect_context_stuffing(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 16: Detect context window stuffing.
+
+        High context utilization (>80%) with very small completions (<100 tokens)
+        suggests over-stuffed prompts — recommend reducing context (RAG top-k)
+        or switching to a cheaper model.
+        """
+        query = """
+        SELECT
+            model,
+            feature,
+            count() as request_count,
+            avg(context_utilization_pct) as avg_ctx_pct,
+            avg(completion_tokens) as avg_completion,
+            sum(total_cost_cents) as total_cost
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+          AND context_utilization_pct IS NOT NULL
+          AND context_utilization_pct > 80
+          AND completion_tokens < 100
+          AND status < 400
+        GROUP BY model, feature
+        HAVING request_count >= 10
+        ORDER BY total_cost DESC
+        LIMIT 10
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        recommendations = []
+        for row in result.result_rows:
+            model, feature, count, avg_ctx, avg_completion, total_cost = row
+            monthly_cost = int(total_cost * (30 / lookback_days))
+            estimated_savings = int(monthly_cost * 0.30)
+
+            feature_str = f" (feature: {feature})" if feature else ""
+            recommendations.append({
+                "type": RecommendationType.CONTEXT_STUFFING.value,
+                "title": f"High context utilization with small outputs on {model}{feature_str}",
+                "description": (
+                    f"{model} is using {avg_ctx:.0f}% of its context window but generating "
+                    f"only {int(avg_completion)} completion tokens on average. Consider reducing "
+                    f"RAG top-k, summarizing context, or using a cheaper model for {count} requests."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings,
+                "estimated_savings_percentage": 30.0,
+                "evidence": {
+                    "model": model,
+                    "feature": feature or "",
+                    "avg_context_utilization_pct": round(float(avg_ctx), 1),
+                    "avg_completion_tokens": int(avg_completion),
+                    "request_count": count,
+                    "total_cost_cents": total_cost,
+                },
+                "implementation_difficulty": "medium",
+            })
+        return recommendations
+
+    async def _detect_tts_model_downgrade(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 17: Detect expensive TTS models where cheaper alternatives exist.
+        """
+        tts_downgrades = {
+            "tts-1-hd": ("tts-1", 50),
+            "eleven_multilingual_v2": ("eleven_flash_v2_5", 75),
+            "eleven_turbo_v2_5": ("eleven_flash_v2_5", 50),
+        }
+
+        model_filter = " OR ".join(f"model = '{m}'" for m in tts_downgrades)
+
+        query = f"""
+        SELECT
+            model,
+            count() as request_count,
+            sum(input_characters) as total_chars,
+            sum(total_cost_cents) as total_cost
+        FROM llm_requests
+        WHERE workspace_id = {{workspace_id:UInt32}}
+          AND date >= {{start_date:Date}}
+          AND date <= {{end_date:Date}}
+          AND input_characters > 0
+          AND ({model_filter})
+        GROUP BY model
+        HAVING request_count >= 5
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        recommendations = []
+        for row in result.result_rows:
+            model, count, total_chars, total_cost = row
+            downgrade = tts_downgrades.get(model)
+            if not downgrade:
+                continue
+
+            target_model, savings_pct = downgrade
+            monthly_cost = int(total_cost * (30 / lookback_days))
+            estimated_savings = int(monthly_cost * (savings_pct / 100))
+
+            recommendations.append({
+                "type": RecommendationType.TTS_MODEL_DOWNGRADE.value,
+                "title": f"Switch TTS model: {model} → {target_model}",
+                "description": (
+                    f"You're using {model} for {count} TTS requests ({total_chars:,} characters). "
+                    f"Switching to {target_model} could save ~{savings_pct}% with comparable quality."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings,
+                "estimated_savings_percentage": float(savings_pct),
+                "evidence": {
+                    "current_model": model,
+                    "suggested_model": target_model,
+                    "request_count": count,
+                    "total_characters": total_chars,
+                    "total_cost_cents": total_cost,
+                },
+                "implementation_difficulty": "easy",
+            })
+        return recommendations
+
+    async def _detect_tts_duplicate(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 18: Detect repeated TTS requests for the same text.
+        """
+        query = """
+        SELECT
+            prompt_hash,
+            model,
+            count() as repetition_count,
+            sum(total_cost_cents) as total_cost,
+            avg(input_characters) as avg_chars
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+          AND input_characters > 0
+          AND prompt_hash != ''
+          AND status < 400
+        GROUP BY prompt_hash, model
+        HAVING repetition_count >= 3
+        ORDER BY total_cost DESC
+        LIMIT 20
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        if result.row_count == 0:
+            return []
+
+        total_duplicates = sum(row[2] for row in result.result_rows)
+        total_wasted_cost = sum(
+            int(row[3] * (row[2] - 1) / row[2]) for row in result.result_rows
+        )
+        monthly_savings = int(total_wasted_cost * (30 / lookback_days) * 0.95)
+
+        return [{
+            "type": RecommendationType.TTS_DUPLICATE.value,
+            "title": "Cache repeated TTS audio to avoid re-generation",
+            "description": (
+                f"Detected {result.row_count} unique texts being re-synthesized {total_duplicates} "
+                f"times total. Caching audio output for repeated text could save significant TTS costs."
+            ),
+            "estimated_savings_cents_monthly": monthly_savings,
+            "estimated_savings_percentage": 60.0,
+            "evidence": {
+                "unique_repeated_texts": result.row_count,
+                "total_duplicate_requests": total_duplicates,
+                "total_wasted_cost_cents": total_wasted_cost,
+            },
+            "implementation_difficulty": "medium",
+        }]
+
+    async def _detect_agent_run_anomaly(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int = 7,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 19: Detect agent runs with anomalously high costs.
+
+        Flags runs where cost > 3x median for the same feature_tag.
+        """
+        query = """
+        SELECT
+            feature,
+            median(run_cost) as median_cost,
+            count() as run_count,
+            countIf(run_cost > median_cost * 3) as anomaly_count,
+            sumIf(run_cost, run_cost > median_cost * 3) as anomaly_total_cost
+        FROM (
+            SELECT
+                any(feature) as feature,
+                sum(total_cost_cents) as run_cost
+            FROM llm_requests
+            WHERE workspace_id = {workspace_id:UInt32}
+              AND date >= {start_date:Date}
+              AND date <= {end_date:Date}
+              AND agent_run_id IS NOT NULL AND agent_run_id != ''
+            GROUP BY agent_run_id
+        )
+        GROUP BY feature
+        HAVING run_count >= 10 AND anomaly_count > 0
+        """
+
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+
+        recommendations = []
+        for row in result.result_rows:
+            feature, median_cost, run_count, anomaly_count, anomaly_total = row
+            if anomaly_count == 0:
+                continue
+
+            feature_str = feature if feature else "unknown"
+            monthly_anomaly_cost = int(anomaly_total * (30 / lookback_days))
+            estimated_savings = int(monthly_anomaly_cost * 0.33)
+
+            recommendations.append({
+                "type": RecommendationType.AGENT_RUN_ANOMALY.value,
+                "title": f"Agent run cost anomalies detected for '{feature_str}'",
+                "description": (
+                    f"{anomaly_count} out of {run_count} agent runs for feature '{feature_str}' "
+                    f"exceed 3x the median cost ({int(median_cost)} cents). These outlier runs "
+                    f"may indicate runaway loops, excessive retries, or missing stop conditions."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings,
+                "estimated_savings_percentage": 33.0,
+                "evidence": {
+                    "feature": feature_str,
+                    "total_runs": run_count,
+                    "anomaly_runs": anomaly_count,
+                    "median_cost_cents": int(median_cost),
+                    "anomaly_total_cost_cents": int(anomaly_total),
+                },
+                "implementation_difficulty": "hard",
+            })
+        return recommendations
+
+    async def detect_semantic_clustering(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        similarity_threshold: float = 0.85,
+        max_prompts: int = 10_000,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 6: Detect semantically similar prompts that could benefit from caching.
+
+        Uses TF-IDF vectorization + cosine similarity to find clusters of
+        near-identical prompts. Recommends semantic caching for clusters above
+        the similarity threshold.
+        """
+        try:
+            from sklearn.feature_extraction.text import TfidfVectorizer
+            from sklearn.metrics.pairwise import cosine_similarity
+        except ImportError:
+            return []
+
+        # Fetch recent prompts
+        result = await execute_query(
+            """
+            SELECT
+                prompt,
+                model,
+                count() AS cnt,
+                sum(cost_usd) AS total_cost,
+                avg(prompt_tokens) AS avg_tokens
+            FROM llm_requests
+            WHERE workspace_id = {workspace_id:Int64}
+              AND toDate(timestamp) BETWEEN {start_date:Date} AND {end_date:Date}
+              AND length(prompt) > 20
+            GROUP BY prompt, model
+            ORDER BY cnt DESC
+            LIMIT {max_prompts:Int32}
+            """,
+            params={
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+                "max_prompts": max_prompts,
+            },
+        )
+
+        if not result.result_rows or len(result.result_rows) < 5:
+            return []
+
+        prompts = []
+        meta = []
+        for row in result.result_rows:
+            prompt_text, model, cnt, total_cost, avg_tokens = row
+            prompts.append(str(prompt_text))
+            meta.append({
+                "model": model,
+                "count": cnt,
+                "total_cost": float(total_cost),
+                "avg_tokens": float(avg_tokens),
+            })
+
+        # TF-IDF vectorization
+        vectorizer = TfidfVectorizer(
+            max_features=5000,
+            stop_words="english",
+            ngram_range=(1, 2),
+        )
+        try:
+            tfidf_matrix = vectorizer.fit_transform(prompts)
+        except ValueError:
+            return []
+
+        # Find clusters via cosine similarity
+        sim_matrix = cosine_similarity(tfidf_matrix)
+
+        # Simple greedy clustering
+        visited: set[int] = set()
+        clusters: list[list[int]] = []
+
+        for i in range(len(prompts)):
+            if i in visited:
+                continue
+            cluster = [i]
+            visited.add(i)
+            for j in range(i + 1, len(prompts)):
+                if j in visited:
+                    continue
+                if sim_matrix[i][j] >= similarity_threshold:
+                    cluster.append(j)
+                    visited.add(j)
+            if len(cluster) >= 3:
+                clusters.append(cluster)
+
+        # Time-sensitive keyword check for cacheability
+        time_keywords = {"today", "now", "current", "latest", "yesterday", "this week", "this month"}
+
+        recommendations = []
+        for cluster in clusters:
+            total_count = sum(meta[idx]["count"] for idx in cluster)
+            total_cost = sum(meta[idx]["total_cost"] for idx in cluster)
+            models_used = list({meta[idx]["model"] for idx in cluster})
+
+            # Check cacheability (penalize time-sensitive prompts)
+            sample_text = prompts[cluster[0]].lower()
+            is_time_sensitive = any(kw in sample_text for kw in time_keywords)
+            cache_hit_rate = 0.6 if is_time_sensitive else 0.85
+
+            monthly_cost = total_cost * (30 / max((end_date - start_date).days, 1))
+            estimated_savings = int(monthly_cost * cache_hit_rate * 100)  # cents
+
+            if estimated_savings < 100:  # skip if < $1/month savings
+                continue
+
+            recommendations.append({
+                "type": RecommendationType.SEMANTIC_CACHING.value,
+                "title": f"Semantic caching opportunity for {len(cluster)} similar prompt groups",
+                "description": (
+                    f"Found {len(cluster)} groups of semantically similar prompts "
+                    f"({total_count} total requests) across {', '.join(models_used)}. "
+                    f"Implementing semantic caching could eliminate ~{int(cache_hit_rate * 100)}% "
+                    f"of redundant API calls."
+                ),
+                "estimated_savings_cents_monthly": estimated_savings,
+                "estimated_savings_percentage": round(cache_hit_rate * 100, 1),
+                "evidence": {
+                    "cluster_size": len(cluster),
+                    "total_requests": total_count,
+                    "models": models_used,
+                    "is_time_sensitive": is_time_sensitive,
+                    "cache_hit_rate": cache_hit_rate,
+                    "sample_prompt_preview": prompts[cluster[0]][:100],
+                },
+                "implementation_difficulty": "medium",
+            })
+
         return recommendations

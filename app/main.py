@@ -31,6 +31,8 @@ from app.api.v1.workspaces import router as workspaces_router
 from app.api.v1.forecasting import router as forecasting_router
 from app.api.v1.comparison import router as comparison_router
 from app.api.v1.cost_allocation import router as cost_allocation_router
+from app.api.v1.agent_runs import router as agent_runs_router
+from app.api.v1.routing_presets import router as routing_presets_router
 import sentry_sdk
 
 from app.config import settings
@@ -150,6 +152,8 @@ def create_app() -> FastAPI:
     app.include_router(forecasting_router, prefix=settings.api_prefix)  # Predictive cost forecasting (WS1)
     app.include_router(comparison_router, prefix=settings.api_prefix)  # Cross-provider cost comparison (WS2)
     app.include_router(cost_allocation_router, prefix=settings.api_prefix)  # Cost allocation & chargeback (WS6)
+    app.include_router(agent_runs_router, prefix=settings.api_prefix)  # Agent run tracking (Phase 2 ICP)
+    app.include_router(routing_presets_router, prefix=settings.api_prefix)  # Routing presets (Phase 2 ICP)
 
     # Root endpoint
     @app.get("/")

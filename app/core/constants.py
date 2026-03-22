@@ -64,6 +64,11 @@ class RecommendationType(StrEnum):
     CROSS_PROVIDER_SAVINGS = "cross_provider_savings"
     PROMPT_TEMPLATE_DEDUP = "prompt_template_dedup"
     EMBEDDING_DIMENSION_REDUCTION = "embedding_dimension_reduction"
+    SEMANTIC_CACHING = "semantic_caching"
+    CONTEXT_STUFFING = "context_stuffing"
+    TTS_MODEL_DOWNGRADE = "tts_model_downgrade"
+    TTS_DUPLICATE = "tts_duplicate"
+    AGENT_RUN_ANOMALY = "agent_run_anomaly"
 
 
 class RecommendationStatus(StrEnum):
@@ -108,6 +113,8 @@ class ProviderKeyType(StrEnum):
     ANTHROPIC = "anthropic"
     GOOGLE = "google"
     COHERE = "cohere"
+    ELEVENLABS = "elevenlabs"
+    DEEPGRAM = "deepgram"
     CUSTOM = "custom"
 
 
@@ -194,6 +201,11 @@ PLAN_LIMITS = {
             RecommendationType.CROSS_PROVIDER_SAVINGS,
             RecommendationType.PROMPT_TEMPLATE_DEDUP,
             RecommendationType.EMBEDDING_DIMENSION_REDUCTION,
+            RecommendationType.SEMANTIC_CACHING,
+            RecommendationType.CONTEXT_STUFFING,
+            RecommendationType.TTS_MODEL_DOWNGRADE,
+            RecommendationType.TTS_DUPLICATE,
+            RecommendationType.AGENT_RUN_ANOMALY,
         ],
         "features": {
             "custom_provider_keys": True,
