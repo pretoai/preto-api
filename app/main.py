@@ -41,17 +41,16 @@ from app.core.database import close_db, init_db
 from app.core.db_utils import fix_sequences
 from app.core.redis import close_redis, init_redis
 
-if settings.sentry_dsn:
-    sentry_sdk.init(
-        dsn=settings.sentry_dsn,
-        environment=settings.environment,
-        release="preto-api@0.1.0",
-        send_default_pii=True,
-        enable_logs=True,
-        traces_sample_rate=0.1 if settings.is_production else 1.0,
-        profile_session_sample_rate=0.1 if settings.is_production else 1.0,
-        profile_lifecycle="trace",
-    )
+sentry_sdk.init(
+    dsn="https://1782131c04822fcb8aaf8af20d70d14d@o4511081174466560.ingest.us.sentry.io/4511089634050048",
+    environment=settings.environment,
+    release="preto-api@0.1.0",
+    send_default_pii=True,
+    enable_logs=True,
+    traces_sample_rate=0.1 if settings.is_production else 1.0,
+    profile_session_sample_rate=0.1 if settings.is_production else 1.0,
+    profile_lifecycle="trace",
+)
 
 
 @asynccontextmanager
