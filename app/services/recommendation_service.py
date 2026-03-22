@@ -672,6 +672,194 @@ response = openai.embeddings.create(
 
 **Note:** You must re-embed all existing vectors when switching models.
 """,
+            RecommendationType.SEMANTIC_CACHING.value: """
+# Implementation Guide: Semantic Caching
+
+## Python (with embeddings + vector similarity)
+```python
+import hashlib
+import numpy as np
+import redis
+import json
+
+cache = redis.Redis()
+
+async def get_embedding(text: str) -> list[float]:
+    resp = await openai.embeddings.create(model="text-embedding-3-small", input=text)
+    return resp.data[0].embedding
+
+def cosine_similarity(a: list[float], b: list[float]) -> float:
+    a, b = np.array(a), np.array(b)
+    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+
+async def semantic_cached_completion(prompt: str, threshold: float = 0.95):
+    embedding = await get_embedding(prompt)
+
+    # Check cache for semantically similar prompts
+    for key in cache.scan_iter("sem:*"):
+        entry = json.loads(cache.get(key))
+        if cosine_similarity(embedding, entry["embedding"]) > threshold:
+            return entry["response"]
+
+    # Cache miss — call LLM
+    response = await openai.chat.completions.create(
+        model="gpt-4o",
+        messages=[{"role": "user", "content": prompt}],
+    )
+    result = response.choices[0].message.content
+
+    cache_key = f"sem:{hashlib.sha256(prompt.encode()).hexdigest()}"
+    cache.setex(cache_key, 3600, json.dumps({"embedding": embedding, "response": result}))
+    return result
+```
+""",
+            RecommendationType.CONTEXT_STUFFING.value: """
+# Implementation Guide: Reduce Context Stuffing
+
+## Chunk and summarize long documents
+```python
+import tiktoken
+
+enc = tiktoken.get_encoding("cl100k_base")
+
+def chunk_text(text: str, max_tokens: int = 2000) -> list[str]:
+    tokens = enc.encode(text)
+    return [enc.decode(tokens[i:i+max_tokens]) for i in range(0, len(tokens), max_tokens)]
+
+async def summarize_then_query(document: str, question: str) -> str:
+    chunks = chunk_text(document)
+
+    # Summarize each chunk
+    summaries = []
+    for chunk in chunks:
+        resp = await openai.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": f"Summarize:\\n{chunk}"}],
+        )
+        summaries.append(resp.choices[0].message.content)
+
+    # Query against summaries (much fewer tokens)
+    context = "\\n".join(summaries)
+    resp = await openai.chat.completions.create(
+        model="gpt-4o",
+        messages=[{"role": "user", "content": f"Context:\\n{context}\\n\\nQuestion: {question}"}],
+    )
+    return resp.choices[0].message.content
+```
+
+## Use RAG instead of stuffing full documents
+```python
+# Index documents in a vector store, retrieve only relevant chunks
+results = vector_store.similarity_search(question, k=3)
+context = "\\n".join(r.page_content for r in results)
+```
+""",
+            RecommendationType.TTS_MODEL_DOWNGRADE.value: """
+# Implementation Guide: TTS Model Downgrade
+
+## Switch to a cheaper TTS model
+```python
+# Before: using premium TTS model
+response = openai.audio.speech.create(
+    model="tts-1-hd",    # Higher quality, higher cost
+    voice="alloy",
+    input="Hello world",
+)
+
+# After: use standard TTS model (50% cheaper)
+response = openai.audio.speech.create(
+    model="tts-1",        # Standard quality, lower cost
+    voice="alloy",
+    input="Hello world",
+)
+```
+
+## Dynamic model selection based on use case
+```python
+def get_tts_model(use_case: str) -> str:
+    # Use HD only for customer-facing audio
+    if use_case in ("marketing", "customer_support"):
+        return "tts-1-hd"
+    return "tts-1"  # Internal, testing, or draft audio
+```
+""",
+            RecommendationType.TTS_DUPLICATE.value: """
+# Implementation Guide: Cache Duplicate TTS Requests
+
+## Python (cache audio output by input text hash)
+```python
+import hashlib
+import redis
+
+cache = redis.Redis()
+
+async def cached_tts(text: str, voice: str = "alloy") -> bytes:
+    key = f"tts:{voice}:{hashlib.sha256(text.encode()).hexdigest()}"
+
+    cached = cache.get(key)
+    if cached:
+        return cached
+
+    response = openai.audio.speech.create(
+        model="tts-1",
+        voice=voice,
+        input=text,
+    )
+    audio_bytes = response.content
+
+    # Cache for 7 days (audio doesn't change)
+    cache.setex(key, 604800, audio_bytes)
+    return audio_bytes
+```
+
+## Pre-generate common phrases
+```python
+COMMON_PHRASES = ["Welcome back", "Your order is ready", "Thank you"]
+
+async def warm_tts_cache():
+    for phrase in COMMON_PHRASES:
+        await cached_tts(phrase)
+```
+""",
+            RecommendationType.AGENT_RUN_ANOMALY.value: """
+# Implementation Guide: Agent Run Cost Guardrails
+
+## Set per-run budget limits
+```python
+class AgentRunner:
+    def __init__(self, max_cost_usd: float = 1.0, max_steps: int = 20):
+        self.max_cost = max_cost_usd
+        self.max_steps = max_steps
+        self.total_cost = 0.0
+        self.steps = 0
+
+    async def run_step(self, prompt: str) -> str:
+        if self.steps >= self.max_steps:
+            raise RuntimeError(f"Agent exceeded {self.max_steps} step limit")
+        if self.total_cost >= self.max_cost:
+            raise RuntimeError(f"Agent exceeded ${self.max_cost} budget")
+
+        response = await openai.chat.completions.create(
+            model="gpt-4o",
+            messages=[{"role": "user", "content": prompt}],
+        )
+        self.total_cost += response.usage.total_tokens * 0.000005  # Estimate
+        self.steps += 1
+        return response.choices[0].message.content
+```
+
+## Monitor agent loops
+```python
+# Track unique tool calls to detect loops
+seen_actions = set()
+
+async def detect_loop(action: str) -> bool:
+    if action in seen_actions:
+        return True  # Possible loop — consider breaking
+    seen_actions.add(action)
+    return False
+```
+""",
         }
 
         return guides.get(recommendation_type, "Implementation guide not available.")

@@ -16,7 +16,7 @@ def engine():
 class TestDetectSemanticClustering:
     """Tests for Rule 6: detect_semantic_clustering using TF-IDF cosine similarity."""
 
-    @patch("app.services.recommendation_engine.execute_query")
+    @patch("app.services.recommendation_engine.execute_query", new_callable=AsyncMock)
     async def test_returns_empty_when_too_few_prompts(self, mock_query, engine):
         """Should return empty list when fewer than 5 distinct prompts."""
         result = MagicMock()
@@ -33,7 +33,7 @@ class TestDetectSemanticClustering:
         )
         assert recs == []
 
-    @patch("app.services.recommendation_engine.execute_query")
+    @patch("app.services.recommendation_engine.execute_query", new_callable=AsyncMock)
     async def test_returns_empty_when_no_results(self, mock_query, engine):
         """Should return empty list when ClickHouse returns no rows."""
         result = MagicMock()
@@ -47,7 +47,7 @@ class TestDetectSemanticClustering:
         )
         assert recs == []
 
-    @patch("app.services.recommendation_engine.execute_query")
+    @patch("app.services.recommendation_engine.execute_query", new_callable=AsyncMock)
     async def test_detects_similar_prompts(self, mock_query, engine):
         """Should find clusters of semantically similar prompts."""
         # Create prompts that are very similar (should cluster)
@@ -79,7 +79,7 @@ class TestDetectSemanticClustering:
             assert rec["evidence"]["cluster_size"] >= 3
             assert "sample_prompt_preview" in rec["evidence"]
 
-    @patch("app.services.recommendation_engine.execute_query")
+    @patch("app.services.recommendation_engine.execute_query", new_callable=AsyncMock)
     async def test_time_sensitive_prompts_lower_cache_rate(self, mock_query, engine):
         """Prompts containing time-sensitive keywords should get lower cache hit rate."""
         prompts = [
@@ -106,7 +106,7 @@ class TestDetectSemanticClustering:
             if rec["evidence"].get("is_time_sensitive"):
                 assert rec["evidence"]["cache_hit_rate"] == 0.6
 
-    @patch("app.services.recommendation_engine.execute_query")
+    @patch("app.services.recommendation_engine.execute_query", new_callable=AsyncMock)
     async def test_skips_low_savings_clusters(self, mock_query, engine):
         """Clusters with <$1/month savings should be excluded."""
         # Very low cost prompts — savings will be tiny
@@ -129,7 +129,7 @@ class TestDetectSemanticClustering:
         for rec in recs:
             assert rec["estimated_savings_cents_monthly"] >= 100
 
-    @patch("app.services.recommendation_engine.execute_query")
+    @patch("app.services.recommendation_engine.execute_query", new_callable=AsyncMock)
     async def test_recommendation_structure(self, mock_query, engine):
         """Verify recommendation dict has all required fields."""
         # Create identical prompts that will definitely cluster
@@ -171,7 +171,7 @@ class TestDetectSemanticClustering:
         # The actual import guard is tested implicitly — if sklearn were missing,
         # the method returns [] (verified by reading the source)
 
-    @patch("app.services.recommendation_engine.execute_query")
+    @patch("app.services.recommendation_engine.execute_query", new_callable=AsyncMock)
     async def test_query_params(self, mock_query, engine):
         """Verify ClickHouse query is called with correct parameters."""
         result = MagicMock()
