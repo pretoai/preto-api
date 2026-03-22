@@ -1536,11 +1536,11 @@ class RecommendationEngine:
         """
         query = """
         SELECT
-            feature,
-            median(run_cost) as median_cost,
-            count() as run_count,
-            countIf(run_cost > median_cost * 3) as anomaly_count,
-            sumIf(run_cost, run_cost > median_cost * 3) as anomaly_total_cost
+            runs.feature as feature,
+            medians.median_cost as median_cost,
+            medians.run_count as run_count,
+            countIf(runs.run_cost > medians.median_cost * 3) as anomaly_count,
+            sumIf(runs.run_cost, runs.run_cost > medians.median_cost * 3) as anomaly_total_cost
         FROM (
             SELECT
                 any(feature) as feature,
@@ -1551,9 +1551,28 @@ class RecommendationEngine:
               AND date <= {end_date:Date}
               AND agent_run_id IS NOT NULL AND agent_run_id != ''
             GROUP BY agent_run_id
-        )
-        GROUP BY feature
-        HAVING run_count >= 10 AND anomaly_count > 0
+        ) AS runs
+        INNER JOIN (
+            SELECT
+                feature,
+                median(run_cost) as median_cost,
+                count() as run_count
+            FROM (
+                SELECT
+                    any(feature) as feature,
+                    sum(total_cost_cents) as run_cost
+                FROM llm_requests
+                WHERE workspace_id = {workspace_id:UInt32}
+                  AND date >= {start_date:Date}
+                  AND date <= {end_date:Date}
+                  AND agent_run_id IS NOT NULL AND agent_run_id != ''
+                GROUP BY agent_run_id
+            )
+            GROUP BY feature
+            HAVING run_count >= 10
+        ) AS medians ON runs.feature = medians.feature
+        GROUP BY runs.feature, medians.median_cost, medians.run_count
+        HAVING anomaly_count > 0
         """
 
         result = execute_query(
