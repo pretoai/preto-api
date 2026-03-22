@@ -20,6 +20,7 @@ class RecommendationResponse(BaseModel):
     status: str
     implemented_at: str | None
     actual_savings_cents_monthly: int | None
+    remind_at: str | None = None
     created_at: str
     expires_at: str | None
 
@@ -57,6 +58,20 @@ class DismissRecommendationResponse(BaseModel):
     id: int
     status: str
     dismissed_at: str
+
+
+class SnoozeRecommendationRequest(BaseModel):
+    """Request to snooze recommendation."""
+
+    remind_at: str = Field(..., description="ISO datetime string for when to resurface the recommendation")
+
+
+class SnoozeRecommendationResponse(BaseModel):
+    """Response from snoozing recommendation."""
+
+    id: int
+    status: str
+    remind_at: str
 
 
 class UpdateSavingsRequest(BaseModel):

@@ -77,6 +77,7 @@ class RecommendationStatus(StrEnum):
     ACTIVE = "active"
     IMPLEMENTED = "implemented"
     DISMISSED = "dismissed"
+    SNOOZED = "snoozed"
     EXPIRED = "expired"
 
 

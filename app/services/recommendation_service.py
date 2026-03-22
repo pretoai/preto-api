@@ -27,6 +27,8 @@ class RecommendationService:
         Generate recommendations for workspace.
 
         Deletes existing active recommendations and creates new ones.
+        Skips recommendations that match already dismissed, implemented, or snoozed ones
+        (matched by type + title) to avoid regenerating acted-upon recommendations.
 
         Args:
             workspace_id: Workspace ID
@@ -35,6 +37,20 @@ class RecommendationService:
         Returns:
             List of created recommendation IDs
         """
+        # Gather existing non-active recommendations to avoid regenerating them
+        existing_non_active = await self.recommendation_repo.get_workspace_recommendations(
+            workspace_id,
+        )
+        # Build a set of (type, title) for dismissed/implemented/snoozed recs
+        excluded_keys: set[tuple[str, str]] = set()
+        for rec in existing_non_active:
+            if rec.status in (
+                RecommendationStatus.DISMISSED.value,
+                RecommendationStatus.IMPLEMENTED.value,
+                "snoozed",
+            ):
+                excluded_keys.add((rec.type, rec.title))
+
         # Delete existing active recommendations
         await self.recommendation_repo.delete_workspace_recommendations(
             workspace_id,
@@ -47,9 +63,14 @@ class RecommendationService:
             lookback_days,
         )
 
-        # Create recommendation records
+        # Create recommendation records, skipping duplicates of acted-upon recs
         created_ids = []
         for rec_data in recommendations:
+            # Skip if this recommendation was already dismissed/implemented/snoozed
+            rec_key = (rec_data.get("type", ""), rec_data.get("title", ""))
+            if rec_key in excluded_keys:
+                continue
+
             # Add implementation guide
             rec_data["implementation_guide"] = self._generate_implementation_guide(
                 rec_data["type"]
@@ -91,6 +112,7 @@ class RecommendationService:
                 "status": rec.status,
                 "implemented_at": rec.implemented_at.isoformat() if rec.implemented_at else None,
                 "actual_savings_cents_monthly": rec.actual_savings_cents_monthly,
+                "remind_at": rec.remind_at.isoformat() if rec.remind_at else None,
                 "created_at": rec.created_at.isoformat(),
                 "expires_at": rec.expires_at.isoformat() if rec.expires_at else None,
             }
@@ -151,6 +173,40 @@ class RecommendationService:
             "id": recommendation.id,
             "status": recommendation.status,
             "dismissed_at": recommendation.dismissed_at.isoformat(),
+        }
+
+    async def snooze_recommendation(
+        self,
+        recommendation_id: int,
+        user_id: int,
+        remind_at: str,
+    ) -> dict:
+        """Snooze recommendation until a future date."""
+        from datetime import datetime as dt
+
+        recommendation = await self.recommendation_repo.get_by_id(recommendation_id)
+
+        if not recommendation:
+            raise ValueError("Recommendation not found")
+
+        if recommendation.status not in (
+            RecommendationStatus.ACTIVE.value,
+            "snoozed",
+        ):
+            raise ValueError("Only active or snoozed recommendations can be snoozed")
+
+        remind_dt = dt.fromisoformat(remind_at)
+        recommendation.status = "snoozed"
+        recommendation.remind_at = remind_dt
+
+        await self.db.flush()
+        await self.db.refresh(recommendation)
+        await self.db.commit()
+
+        return {
+            "id": recommendation.id,
+            "status": recommendation.status,
+            "remind_at": recommendation.remind_at.isoformat(),
         }
 
     async def update_savings(

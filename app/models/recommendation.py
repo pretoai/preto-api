@@ -79,6 +79,12 @@ class Recommendation(Base, TimestampMixin):
     dismissed_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     dismissal_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Snooze tracking
+    remind_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     # Expiry (recommendations can expire if no longer relevant)
     expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),

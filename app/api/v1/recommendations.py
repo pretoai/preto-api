@@ -19,6 +19,8 @@ from app.schemas.recommendations import (
     ImplementRecommendationResponse,
     RecommendationResponse,
     RecommendationSummary,
+    SnoozeRecommendationRequest,
+    SnoozeRecommendationResponse,
     UpdateSavingsRequest,
     UpdateSavingsResponse,
 )
@@ -70,6 +72,7 @@ async def get_recommendation_summary(
     active = [r for r in all_recs if r["status"] == RecommendationStatus.ACTIVE.value]
     implemented = [r for r in all_recs if r["status"] == RecommendationStatus.IMPLEMENTED.value]
     dismissed = [r for r in all_recs if r["status"] == RecommendationStatus.DISMISSED.value]
+    snoozed = [r for r in all_recs if r["status"] == RecommendationStatus.SNOOZED.value]
 
     total_estimated = sum(r["estimated_savings_cents_monthly"] for r in active)
     total_actual = sum(
@@ -205,6 +208,41 @@ async def dismiss_recommendation(
             data.reason,
         )
         return DismissRecommendationResponse(**result)
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+
+
+@router.post("/{recommendation_id}/snooze", response_model=SnoozeRecommendationResponse)
+@require_permission("recommendation:update")
+async def snooze_recommendation(
+    recommendation_id: int,
+    data: SnoozeRecommendationRequest,
+    current_member: Annotated[WorkspaceMember, Depends(get_current_member)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SnoozeRecommendationResponse:
+    """
+    Snooze recommendation until a future date.
+
+    Changes status from 'active' to 'snoozed' with a remind_at timestamp.
+    The recommendation will resurface after the snooze period.
+
+    Requires: recommendation:update permission (MEMBER role or higher)
+    """
+    recommendation_service = RecommendationService(db)
+
+    try:
+        result = await recommendation_service.snooze_recommendation(
+            recommendation_id,
+            current_user.id,
+            data.remind_at,
+        )
+        return SnoozeRecommendationResponse(**result)
 
     except ValueError as e:
         raise HTTPException(
