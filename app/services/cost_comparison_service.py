@@ -16,8 +16,8 @@ class CostComparisonService:
             model,
             provider,
             COUNT(*) as request_count,
-            SUM(input_tokens) as total_input_tokens,
-            SUM(output_tokens) as total_output_tokens,
+            SUM(prompt_tokens) as total_input_tokens,
+            SUM(completion_tokens) as total_output_tokens,
             SUM(total_cost_cents) as total_cost_cents
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
@@ -89,8 +89,8 @@ class CostComparisonService:
         query = """
         SELECT
             model,
-            SUM(input_tokens) as total_input_tokens,
-            SUM(output_tokens) as total_output_tokens,
+            SUM(prompt_tokens) as total_input_tokens,
+            SUM(completion_tokens) as total_output_tokens,
             SUM(total_cost_cents) as total_cost_cents
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}

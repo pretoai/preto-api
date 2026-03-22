@@ -466,15 +466,15 @@ class RecommendationEngine:
         SELECT
             prompt_hash,
             count() as request_count,
-            avg(input_tokens) as avg_input_tokens,
-            avg(output_tokens) as avg_output_tokens,
+            avg(prompt_tokens) as avg_input_tokens,
+            avg(completion_tokens) as avg_output_tokens,
             sum(total_cost_cents) as total_cost_cents
         FROM llm_requests
         WHERE workspace_id = {{workspace_id:UInt32}}
           AND date >= {{start_date:Date}}
           AND date <= {{end_date:Date}}
-          AND input_tokens > 2000
-          AND output_tokens < 500
+          AND prompt_tokens > 2000
+          AND completion_tokens < 500
           AND ({model_filter})
           AND prompt_hash != ''
         GROUP BY prompt_hash
@@ -686,15 +686,15 @@ class RecommendationEngine:
         SELECT
             model,
             count() as request_count,
-            avg(input_tokens) as avg_input,
-            avg(output_tokens) as avg_output,
+            avg(prompt_tokens) as avg_input,
+            avg(completion_tokens) as avg_output,
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
           AND date >= {start_date:Date}
           AND date <= {end_date:Date}
           AND status = 200
-          AND output_tokens > 0
+          AND completion_tokens > 0
         GROUP BY model
         HAVING avg_input / avg_output > 10 AND request_count >= 20
         """
@@ -1012,7 +1012,7 @@ class RecommendationEngine:
         SELECT
             model,
             count() as request_count,
-            avg(output_tokens) as avg_output_tokens,
+            avg(completion_tokens) as avg_output_tokens,
             avg(latency_ms) as avg_latency,
             sum(total_cost_cents) as total_cost
         FROM llm_requests
@@ -1167,7 +1167,7 @@ class RecommendationEngine:
         SELECT
             prompt_hash,
             count() as repetition_count,
-            avg(input_tokens) as avg_input_tokens,
+            avg(prompt_tokens) as avg_input_tokens,
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
@@ -1256,7 +1256,7 @@ class RecommendationEngine:
             model,
             count() as request_count,
             sum(total_cost_cents) as total_cost,
-            avg(input_tokens) as avg_input_tokens
+            avg(prompt_tokens) as avg_input_tokens
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
           AND date >= {start_date:Date}
