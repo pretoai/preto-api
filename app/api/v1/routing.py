@@ -6,12 +6,23 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_member, get_current_workspace, get_db
 from app.core.permissions import require_permission
 from app.models.routing import RoutingConfig, RoutingRule
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
+
+
+async def _get_routing_config(db: AsyncSession, workspace_id: int) -> RoutingConfig | None:
+    """Load routing config for a workspace with eager-loaded rules."""
+    result = await db.execute(
+        select(RoutingConfig)
+        .where(RoutingConfig.workspace_id == workspace_id)
+        .options(selectinload(RoutingConfig.rules))
+    )
+    return result.scalar_one_or_none()
 
 router = APIRouter(prefix="/routing", tags=["routing"])
 
@@ -67,7 +78,7 @@ async def get_routing_config(
     db: AsyncSession = Depends(get_db),
 ) -> RoutingConfigResponse:
     """Get routing configuration for workspace."""
-    config = workspace.routing_config
+    config = await _get_routing_config(db, workspace.id)
     if not config:
         return RoutingConfigResponse(
             enabled=False,
@@ -104,7 +115,7 @@ async def update_routing_config(
     db: AsyncSession = Depends(get_db),
 ) -> RoutingConfigResponse:
     """Update routing configuration."""
-    config = workspace.routing_config
+    config = await _get_routing_config(db, workspace.id)
     if not config:
         config = RoutingConfig(workspace_id=workspace.id)
         db.add(config)
@@ -152,7 +163,7 @@ async def enable_live_routing(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Enable live routing (removes dry_run_override after 14-day simulation period)."""
-    config = workspace.routing_config
+    config = await _get_routing_config(db, workspace.id)
     if not config or not config.enabled:
         raise HTTPException(status_code=400, detail="Routing must be enabled first")
 
@@ -172,7 +183,7 @@ async def list_routing_rules(
     db: AsyncSession = Depends(get_db),
 ) -> list[RoutingRule]:
     """List all routing rules for workspace."""
-    config = workspace.routing_config
+    config = await _get_routing_config(db, workspace.id)
     if not config:
         return []
     return config.rules
@@ -187,7 +198,7 @@ async def create_routing_rule(
     db: AsyncSession = Depends(get_db),
 ) -> RoutingRule:
     """Create a new routing rule."""
-    config = workspace.routing_config
+    config = await _get_routing_config(db, workspace.id)
     if not config:
         config = RoutingConfig(workspace_id=workspace.id)
         db.add(config)
@@ -219,7 +230,7 @@ async def update_routing_rule(
     db: AsyncSession = Depends(get_db),
 ) -> RoutingRule:
     """Update a routing rule."""
-    config = workspace.routing_config
+    config = await _get_routing_config(db, workspace.id)
     if not config:
         raise HTTPException(status_code=404, detail="Routing config not found")
 
@@ -255,7 +266,7 @@ async def delete_routing_rule(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Delete a routing rule."""
-    config = workspace.routing_config
+    config = await _get_routing_config(db, workspace.id)
     if not config:
         raise HTTPException(status_code=404, detail="Routing config not found")
 
