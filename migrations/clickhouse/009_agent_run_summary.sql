@@ -5,6 +5,7 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS agent_run_summary
 ENGINE = AggregatingMergeTree()
 PARTITION BY toYYYYMM(started_at)
 ORDER BY (workspace_id, agent_run_id)
+SETTINGS allow_nullable_key = 1
 AS SELECT
     workspace_id,
     agent_run_id,
