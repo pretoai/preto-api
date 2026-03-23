@@ -10,13 +10,11 @@ import pytest
 
 from app.core.constants import PlanTier
 from app.services.feature_flags import (
-    FEATURE_FLAGS,
     _tier_meets_minimum,
     is_enabled,
     remove_override,
     set_override,
 )
-
 
 # ---------------------------------------------------------------------------
 # test_flag_enabled_for_correct_plan_tier

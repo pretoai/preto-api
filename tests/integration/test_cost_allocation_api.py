@@ -1,11 +1,9 @@
 """Integration tests for cost allocation API endpoints."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from httpx import AsyncClient
-
-from app.services.cost_allocation_service import CostAllocationService
 
 
 @pytest.mark.asyncio

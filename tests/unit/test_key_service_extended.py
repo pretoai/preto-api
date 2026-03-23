@@ -1,6 +1,5 @@
 """Unit tests for enhanced API key features (WS9)."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 

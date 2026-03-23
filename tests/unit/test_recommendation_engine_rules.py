@@ -12,7 +12,6 @@ import pytest
 from app.core.constants import RecommendationType
 from app.services.recommendation_engine import RecommendationEngine
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

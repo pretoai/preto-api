@@ -7,11 +7,10 @@ Uses SQLite in-memory DB + mocked ClickHouse client.
 Celery tasks are called via their inner coroutine logic (mocked DB context).
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
-
 
 # ---------------------------------------------------------------------------
 # Helpers

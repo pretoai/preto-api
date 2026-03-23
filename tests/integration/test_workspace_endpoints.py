@@ -12,11 +12,10 @@ Workspace router uses two patterns:
 """
 
 import json
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
-from unittest.mock import AsyncMock, MagicMock, patch
-
 
 # ---------------------------------------------------------------------------
 # Helpers

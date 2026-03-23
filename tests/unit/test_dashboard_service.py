@@ -6,12 +6,11 @@ All external dependencies are mocked:
 """
 
 from datetime import date
-from unittest.mock import AsyncMock, call, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from app.services.dashboard_service import DashboardService
-
 
 # ---------------------------------------------------------------------------
 # Constants

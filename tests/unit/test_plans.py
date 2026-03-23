@@ -15,7 +15,6 @@ import pytest
 from app.core.constants import AlertChannel, PlanTier, can_use_alert_channel
 from app.core.plans import PLAN_CONFIGS, PlanConfig, get_plan_config, is_downgrade, is_upgrade
 
-
 # ---------------------------------------------------------------------------
 # TC-PLAN-U-001: FREE plan configuration
 # ---------------------------------------------------------------------------

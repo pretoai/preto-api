@@ -8,13 +8,12 @@ import hashlib
 import hmac
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 
 from app.services.notification_dispatcher import NotificationDispatcher
-
 
 # ---------------------------------------------------------------------------
 # Helpers

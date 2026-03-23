@@ -10,7 +10,6 @@ from app.repositories.workspace_repo import WorkspaceRepository
 from app.services.auth_service import AuthService
 from app.services.team_service import TeamService
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -364,10 +363,8 @@ async def test_create_invite_link_revokes_existing_in_memory(db_session: AsyncSe
       (b) the service correctly identifies and deactivates the in-memory object
           (is_active set to False) before the constraint violation occurs.
     """
-    from sqlalchemy import select
     from sqlalchemy.exc import IntegrityError
 
-    from app.models.invite_link import InviteLink
 
     user, workspace = await _create_user_with_workspace(
         db_session,

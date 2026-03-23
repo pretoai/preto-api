@@ -1,11 +1,9 @@
 """Unit tests for agent run API endpoints (Phase 2 ICP)."""
 
 from datetime import date
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
-import pytest
-
-from app.api.v1.agent_runs import get_default_date_range, router
+from app.api.v1.agent_runs import get_default_date_range
 from app.repositories.analytics_repo import AnalyticsRepository
 
 

@@ -10,7 +10,7 @@ Covers:
 - GET /recommendations — verify top savings categories aggregation
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient

@@ -1,8 +1,6 @@
 """Unit tests for routing presets API endpoints (Phase 2 ICP)."""
 
-from unittest.mock import MagicMock, patch
 
-import pytest
 
 from app.api.v1.routing_presets import (
     ROUTING_PRESETS,

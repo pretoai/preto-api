@@ -12,9 +12,6 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.helpers.auth import auth_headers, create_user_with_workspace, make_access_token
-
-
 # ---------------------------------------------------------------------------
 # TC-AUTH-I-001: POST /auth/signup → 201
 # ---------------------------------------------------------------------------

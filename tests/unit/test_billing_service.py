@@ -17,7 +17,6 @@ from app.repositories.workspace_repo import WorkspaceRepository
 from app.services.billing_service import BillingService
 from app.services.payment_providers.base import CheckoutResult, SubscriptionResult, WebhookEvent
 
-
 # ---------------------------------------------------------------------------
 # Helpers / fixtures
 # ---------------------------------------------------------------------------

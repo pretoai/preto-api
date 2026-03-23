@@ -178,9 +178,6 @@ async def test_lockout_tier1_exactly_5_failures(db_session: AsyncSession) -> Non
     """
     from datetime import UTC, datetime, timedelta
 
-    from sqlalchemy import update
-
-    from app.models.user import User
 
     auth_service = AuthService(db_session)
     await auth_service.signup(
@@ -226,9 +223,6 @@ async def test_lockout_tier2_10_failures(db_session: AsyncSession) -> None:
     """TC-AUTH-U-007: 10th failure triggers Tier-2 lockout (30 minutes)."""
     from datetime import UTC, datetime, timedelta
 
-    from sqlalchemy import update
-
-    from app.models.user import User
     from app.repositories.user_repo import UserRepository
 
     auth_service = AuthService(db_session)
@@ -442,7 +436,6 @@ async def test_logout_all_devices_revokes_all_tokens(db_session: AsyncSession) -
     # Create three separate sessions with unique tokens inserted directly
     from datetime import UTC, datetime, timedelta
 
-    from app.repositories.token_repo import TokenRepository
     from app.repositories.user_repo import UserRepository
 
     user_repo = UserRepository(db_session)

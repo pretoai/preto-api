@@ -12,7 +12,6 @@ import pytest
 from app.services.ml.base import MLModel
 from app.services.ml.storage import ModelStorage
 
-
 # ---------------------------------------------------------------------------
 # Concrete test model
 # ---------------------------------------------------------------------------

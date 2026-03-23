@@ -10,7 +10,6 @@ from app.repositories.workspace_repo import WorkspaceRepository
 from app.services.auth_service import AuthService
 from app.services.workspace_service import WorkspaceService
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

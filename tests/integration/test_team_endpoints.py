@@ -7,9 +7,10 @@ Uses mocked auth (client fixture from integration/conftest.py) + SQLite DB.
 All TeamService calls are patched to avoid DB dependencies.
 """
 
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 from httpx import AsyncClient
-from unittest.mock import AsyncMock, MagicMock, patch
 
 
 @pytest.mark.asyncio

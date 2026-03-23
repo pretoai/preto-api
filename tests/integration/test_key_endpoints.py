@@ -6,9 +6,10 @@ TC-KEY-I-001 through TC-KEY-I-012.
 Uses mocked auth (client fixture from integration/conftest.py) + SQLite DB.
 """
 
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 from httpx import AsyncClient
-from unittest.mock import AsyncMock, MagicMock, patch
 
 
 @pytest.mark.asyncio

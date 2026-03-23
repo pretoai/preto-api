@@ -14,7 +14,6 @@ from app.core.constants import RecommendationType
 from app.core.pricing_config import DowngradePath, EmbeddingDowngrade
 from app.services.recommendation_engine import RecommendationEngine
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

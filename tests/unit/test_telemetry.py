@@ -12,7 +12,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 import structlog
 
-
 # ---------------------------------------------------------------------------
 # test_fastapi_auto_instrumentation
 # ---------------------------------------------------------------------------
@@ -59,6 +58,7 @@ def test_fastapi_auto_instrumentation():
         }):
             # Re-import to pick up mocked modules
             import importlib
+
             import app.core.telemetry as telemetry_mod
             importlib.reload(telemetry_mod)
 
