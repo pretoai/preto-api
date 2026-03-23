@@ -125,66 +125,62 @@ async def test_detect_rate_limit_waste_no_fire(db_session: AsyncSession) -> None
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_detect_recommendations_task_function() -> None:
-    """_detect_recommendations processes active workspaces and returns stats.
+async def test_process_single_workspace_function() -> None:
+    """_process_single_workspace processes one workspace and returns stats.
 
-    RecommendationEngine is lazily imported inside the function, so patch at source.
+    RecommendationService is lazily imported inside the function, so patch at source.
     create_async_engine is module-level, patch directly on the task module.
     """
-    from app.workers.tasks.recommendation_task import _detect_recommendations
+    from app.workers.tasks.recommendation_task import _process_single_workspace
 
-    mock_workspace = MagicMock()
-    mock_workspace.id = 1
-    mock_result = MagicMock()
-    mock_result.scalars.return_value.all.return_value = [mock_workspace]
-    mock_conn = AsyncMock()
-    mock_conn.execute = AsyncMock(return_value=mock_result)
+    mock_db = AsyncMock()
+    mock_session_factory = MagicMock()
+    mock_session_factory.return_value.__aenter__ = AsyncMock(return_value=mock_db)
+    mock_session_factory.return_value.__aexit__ = AsyncMock(return_value=None)
+
     mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-    mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=None)
     mock_engine.dispose = AsyncMock()
 
-    mock_rec = MagicMock()
-    for m in ["detect_model_downgrade", "detect_caching_opportunity", "detect_prompt_optimization",
-              "detect_token_waste", "detect_batch_processing", "detect_duplicate_caching",
-              "detect_cheaper_embeddings", "detect_rate_limit_waste"]:
-        setattr(mock_rec, m, AsyncMock(return_value=[]))
+    mock_service = MagicMock()
+    mock_service.generate_recommendations_for_workspace = AsyncMock(return_value=[1, 2])
 
-    with patch("app.workers.tasks.recommendation_task.create_async_engine", return_value=mock_engine), \
-         patch("app.services.recommendation_engine.RecommendationEngine", return_value=mock_rec):
-        result = await _detect_recommendations()
+    with patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_engine), \
+         patch("sqlalchemy.orm.sessionmaker", return_value=mock_session_factory), \
+         patch("app.core.redis.get_cache", new_callable=AsyncMock, return_value=None), \
+         patch("app.core.redis.set_cache", new_callable=AsyncMock), \
+         patch("app.services.recommendation_service.RecommendationService", return_value=mock_service):
+        result = await _process_single_workspace(workspace_id=1)
 
     assert isinstance(result, dict)
-    assert result["workspaces_processed"] == 1
-    assert "recommendations_created" in result
+    assert result["workspace_id"] == 1
+    assert result["recommendations_created"] == 2
     assert "processed_at" in result
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_detect_recommendations_continues_on_error() -> None:
-    """Task skips workspace if detection raises an exception."""
-    from app.workers.tasks.recommendation_task import _detect_recommendations
+async def test_process_single_workspace_reraises_on_error() -> None:
+    """_process_single_workspace re-raises exceptions for Celery retry."""
+    from app.workers.tasks.recommendation_task import _process_single_workspace
 
-    mock_workspace = MagicMock()
-    mock_workspace.id = 42
-    mock_result = MagicMock()
-    mock_result.scalars.return_value.all.return_value = [mock_workspace]
-    mock_conn = AsyncMock()
-    mock_conn.execute = AsyncMock(return_value=mock_result)
+    mock_db = AsyncMock()
+    mock_session_factory = MagicMock()
+    mock_session_factory.return_value.__aenter__ = AsyncMock(return_value=mock_db)
+    mock_session_factory.return_value.__aexit__ = AsyncMock(return_value=None)
+
     mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-    mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=None)
     mock_engine.dispose = AsyncMock()
 
-    mock_rec = MagicMock()
-    for m in ["detect_model_downgrade", "detect_caching_opportunity", "detect_prompt_optimization",
-              "detect_token_waste", "detect_batch_processing", "detect_duplicate_caching",
-              "detect_cheaper_embeddings", "detect_rate_limit_waste"]:
-        setattr(mock_rec, m, AsyncMock(side_effect=RuntimeError("ClickHouse unavailable")))
+    mock_service = MagicMock()
+    mock_service.generate_recommendations_for_workspace = AsyncMock(
+        side_effect=RuntimeError("ClickHouse unavailable")
+    )
 
-    with patch("app.workers.tasks.recommendation_task.create_async_engine", return_value=mock_engine), \
-         patch("app.services.recommendation_engine.RecommendationEngine", return_value=mock_rec):
-        result = await _detect_recommendations()
+    with patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_engine), \
+         patch("sqlalchemy.orm.sessionmaker", return_value=mock_session_factory), \
+         patch("app.core.redis.get_cache", new_callable=AsyncMock, return_value=None), \
+         patch("app.services.recommendation_service.RecommendationService", return_value=mock_service):
+        with pytest.raises(RuntimeError, match="ClickHouse unavailable"):
+            await _process_single_workspace(workspace_id=42)
 
-    assert result["workspaces_processed"] == 1
+    mock_engine.dispose.assert_awaited_once()
