@@ -1,6 +1,11 @@
-"""Savings tracking task for implemented recommendations (nightly)."""
+"""Savings tracking task for implemented recommendations (nightly).
+
+Uses a Redis distributed lock to prevent overlapping runs (RC-06).
+Uses SELECT ... FOR UPDATE to prevent concurrent savings mutations (RC-09).
+"""
 
 import asyncio
+import logging
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import update
@@ -10,6 +15,8 @@ from app.config import settings
 from app.core.clickhouse import get_clickhouse_client
 from app.workers.celery_app import celery_app
 
+logger = logging.getLogger(__name__)
+
 
 @celery_app.task(name="app.workers.tasks.savings_tracking_task.track_recommendation_savings_task")
 def track_recommendation_savings_task() -> dict:
@@ -17,6 +24,7 @@ def track_recommendation_savings_task() -> dict:
     Track actual savings from implemented recommendations (nightly at 04:00 UTC).
 
     Compares cost before and after implementation using real ClickHouse data.
+    Uses distributed lock (RC-06) and row-level locking (RC-09).
 
     Returns:
         Dict with tracking stats
@@ -27,47 +35,62 @@ def track_recommendation_savings_task() -> dict:
 async def _track_recommendation_savings() -> dict:
     """Async implementation of savings tracking."""
     from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.orm import sessionmaker
 
+    from app.core.redis import acquire_lock, release_lock
     from app.models.recommendation import Recommendation
 
-    engine = create_async_engine(settings.database_url)
+    # RC-06: Distributed lock
+    lock_key = "lock:savings_tracking_task"
+    if not await acquire_lock(lock_key, timeout=600):
+        logger.warning("savings_tracking_task already running, skipping")
+        return {
+            "status": "skipped",
+            "reason": "another instance is running",
+        }
+
+    engine = create_async_engine(settings.database_url, echo=False)
+    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     tracked_count = 0
     skipped_count = 0
 
-    async with engine.begin() as conn:
-        # Get implemented recommendations not yet tracked
-        result = await conn.execute(
-            select(Recommendation).where(
-                Recommendation.status == "implemented",
-                Recommendation.actual_savings_cents_monthly.is_(None),
-                Recommendation.implemented_at.isnot(None),
-            )
-        )
-        recommendations = result.scalars().all()
-
-        for rec in recommendations:
-            try:
-                actual_savings = await _calculate_actual_savings(rec)
-
-                if actual_savings is None:
-                    skipped_count += 1
-                    continue
-
-                # Update recommendation with actual savings
-                await conn.execute(
-                    update(Recommendation)
-                    .where(Recommendation.id == rec.id)
-                    .values(
-                        actual_savings_cents_monthly=actual_savings,
-                        savings_calculated_at=datetime.now(UTC),
-                    )
+    try:
+        async with async_session() as db:
+            # RC-09: Row-level lock on implemented recs needing tracking
+            result = await db.execute(
+                select(Recommendation)
+                .where(
+                    Recommendation.status == "implemented",
+                    Recommendation.actual_savings_cents_monthly.is_(None),
+                    Recommendation.implemented_at.isnot(None),
                 )
-                tracked_count += 1
+                .with_for_update()
+            )
+            recommendations = result.scalars().all()
 
-            except Exception as e:
-                print(f"Error tracking savings for recommendation {rec.id}: {e}")
+            for rec in recommendations:
+                try:
+                    actual_savings = await _calculate_actual_savings(rec)
 
-    await engine.dispose()
+                    if actual_savings is None:
+                        skipped_count += 1
+                        continue
+
+                    rec.actual_savings_cents_monthly = actual_savings
+                    rec.savings_calculated_at = datetime.now(UTC)
+                    tracked_count += 1
+
+                except Exception as e:
+                    logger.error("Error tracking savings for recommendation %s: %s", rec.id, e)
+
+            await db.commit()
+
+    except Exception as e:
+        logger.error("Error in savings tracking task: %s", e)
+    finally:
+        await release_lock(lock_key)
+        await engine.dispose()
 
     return {
         "recommendations_tracked": tracked_count,

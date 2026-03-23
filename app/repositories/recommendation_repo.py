@@ -1,12 +1,16 @@
 """Recommendation repository for data access."""
 
+import logging
 from datetime import UTC, datetime
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import RecommendationStatus
 from app.models.recommendation import Recommendation
+
+logger = logging.getLogger(__name__)
 
 
 class RecommendationRepository:
@@ -20,6 +24,15 @@ class RecommendationRepository:
         """Get recommendation by ID."""
         result = await self.db.execute(
             select(Recommendation).where(Recommendation.id == recommendation_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def get_by_id_for_update(self, recommendation_id: int) -> Recommendation | None:
+        """Get recommendation by ID with row-level lock (RC-03, RC-04, RC-09)."""
+        result = await self.db.execute(
+            select(Recommendation)
+            .where(Recommendation.id == recommendation_id)
+            .with_for_update()
         )
         return result.scalar_one_or_none()
 
@@ -42,6 +55,33 @@ class RecommendationRepository:
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
+    async def get_workspace_recommendations_for_update(
+        self,
+        workspace_id: int,
+        status: str | None = None,
+    ) -> list[Recommendation]:
+        """Get workspace recommendations with row-level locks (RC-03).
+
+        Locks the selected rows for the duration of the transaction,
+        preventing concurrent mutations from the nightly task or user actions.
+        """
+        query = (
+            select(Recommendation)
+            .where(Recommendation.workspace_id == workspace_id)
+            .with_for_update()
+        )
+
+        if status:
+            query = query.where(Recommendation.status == status)
+
+        query = query.order_by(
+            Recommendation.estimated_savings_cents_monthly.desc(),
+            Recommendation.created_at.desc(),
+        )
+
+        result = await self.db.execute(query)
+        return list(result.scalars().all())
+
     async def get_active_recommendations(
         self,
         workspace_id: int,
@@ -52,13 +92,28 @@ class RecommendationRepository:
             status=RecommendationStatus.ACTIVE.value,
         )
 
-    async def create(self, **kwargs) -> Recommendation:
-        """Create new recommendation."""
+    async def create(self, **kwargs) -> Recommendation | None:
+        """Create new recommendation.
+
+        Returns None if a duplicate active/snoozed recommendation already exists
+        (caught by the partial unique index uq_recommendation_active).
+        """
         recommendation = Recommendation(**kwargs)
         self.db.add(recommendation)
-        await self.db.flush()
-        await self.db.refresh(recommendation)
-        return recommendation
+        try:
+            await self.db.flush()
+            await self.db.refresh(recommendation)
+            return recommendation
+        except IntegrityError:
+            # RC-01/RC-10: Partial unique index prevents duplicates
+            await self.db.rollback()
+            logger.info(
+                "Skipped duplicate recommendation: workspace=%s type=%s title=%s",
+                kwargs.get("workspace_id"),
+                kwargs.get("type"),
+                kwargs.get("title"),
+            )
+            return None
 
     async def update(
         self,

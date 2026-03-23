@@ -157,6 +157,22 @@ class RecommendationEngine:
             await self._detect_agent_run_anomaly(workspace_id, start_date, end_date, lookback_days)
         )
 
+        # RC-07: Deduplicate across rules — if multiple rules produce the same
+        # (type, title) keep the one with the highest estimated savings.
+        seen: dict[tuple[str, str], int] = {}
+        for i, rec in enumerate(recommendations):
+            key = (rec.get("type", ""), rec.get("title", ""))
+            if key in seen:
+                existing_idx = seen[key]
+                existing_savings = recommendations[existing_idx].get("estimated_savings_cents_monthly", 0)
+                current_savings = rec.get("estimated_savings_cents_monthly", 0)
+                if current_savings > existing_savings:
+                    seen[key] = i
+            else:
+                seen[key] = i
+
+        recommendations = [recommendations[i] for i in sorted(seen.values())]
+
         return recommendations
 
     async def detect_model_downgrade(

@@ -62,6 +62,8 @@ celery_app.autodiscover_tasks(
         "app.workers.tasks.semantic_clustering_task",
         "app.workers.tasks.billing_tasks",
         "app.workers.tasks.dispatch_notification_task",
+        "app.workers.tasks.snooze_expiry_task",
+        "app.workers.tasks.recommendation_expiry_task",
     ]
 )
 
@@ -141,5 +143,15 @@ celery_app.conf.beat_schedule = {
     "cleanup-halted-subscriptions": {
         "task": "app.workers.tasks.billing_tasks.cleanup_halted_subscriptions_task",
         "schedule": crontab(hour=6, minute=0),
+    },
+    # Snooze expiry - hourly (RC-05)
+    "process-snooze-expiry": {
+        "task": "app.workers.tasks.snooze_expiry_task.snooze_expiry_task",
+        "schedule": crontab(minute=30),
+    },
+    # Recommendation expiry - nightly at 03:30 UTC (RC-11)
+    "expire-stale-recommendations": {
+        "task": "app.workers.tasks.recommendation_expiry_task.recommendation_expiry_task",
+        "schedule": crontab(hour=3, minute=30),
     },
 }

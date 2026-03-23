@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.constants import RecommendationStatus
@@ -14,6 +14,17 @@ class Recommendation(Base, TimestampMixin):
     """Cost optimization recommendation model."""
 
     __tablename__ = "recommendations"
+    __table_args__ = (
+        # RC-01/RC-10: Prevent duplicate active/snoozed recommendations per workspace+type+title
+        Index(
+            "uq_recommendation_active",
+            "workspace_id",
+            "type",
+            "title",
+            unique=True,
+            postgresql_where=text("status IN ('active', 'snoozed')"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 

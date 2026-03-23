@@ -116,6 +116,38 @@ async def init_redis() -> None:
     await client.ping()
 
 
+async def acquire_lock(
+    key: str,
+    timeout: int = 600,
+    blocking: bool = False,
+) -> bool:
+    """
+    Acquire a distributed lock using Redis SET NX EX.
+
+    Args:
+        key: Lock key (e.g., "lock:recommendation_task")
+        timeout: Lock TTL in seconds (auto-release safety net)
+        blocking: If False, return immediately if lock is held
+
+    Returns:
+        True if lock was acquired, False if already held
+    """
+    client = await get_redis()
+    acquired = await client.set(key, "1", nx=True, ex=timeout)
+    return acquired is not None
+
+
+async def release_lock(key: str) -> None:
+    """
+    Release a distributed lock.
+
+    Args:
+        key: Lock key to release
+    """
+    client = await get_redis()
+    await client.delete(key)
+
+
 async def close_redis() -> None:
     """Close Redis connection."""
     global _redis_client

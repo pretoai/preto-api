@@ -37,8 +37,8 @@ class RecommendationService:
         Returns:
             List of created recommendation IDs
         """
-        # Gather existing non-active recommendations to avoid regenerating them
-        existing_non_active = await self.recommendation_repo.get_workspace_recommendations(
+        # Gather existing recommendations with row-level lock (RC-03)
+        existing_non_active = await self.recommendation_repo.get_workspace_recommendations_for_update(
             workspace_id,
         )
         # Build a set of (type, title) for dismissed/implemented/snoozed recs
@@ -81,7 +81,8 @@ class RecommendationService:
             rec_data["workspace_id"] = workspace_id
 
             recommendation = await self.recommendation_repo.create(**rec_data)
-            created_ids.append(recommendation.id)
+            if recommendation is not None:
+                created_ids.append(recommendation.id)
 
         await self.db.commit()
 
@@ -125,7 +126,7 @@ class RecommendationService:
         user_id: int,
     ) -> dict:
         """Mark recommendation as implemented."""
-        recommendation = await self.recommendation_repo.get_by_id(recommendation_id)
+        recommendation = await self.recommendation_repo.get_by_id_for_update(recommendation_id)
 
         if not recommendation:
             raise ValueError("Recommendation not found")
@@ -153,7 +154,7 @@ class RecommendationService:
         reason: str | None = None,
     ) -> dict:
         """Dismiss recommendation."""
-        recommendation = await self.recommendation_repo.get_by_id(recommendation_id)
+        recommendation = await self.recommendation_repo.get_by_id_for_update(recommendation_id)
 
         if not recommendation:
             raise ValueError("Recommendation not found")
@@ -184,7 +185,7 @@ class RecommendationService:
         """Snooze recommendation until a future date."""
         from datetime import datetime as dt
 
-        recommendation = await self.recommendation_repo.get_by_id(recommendation_id)
+        recommendation = await self.recommendation_repo.get_by_id_for_update(recommendation_id)
 
         if not recommendation:
             raise ValueError("Recommendation not found")
@@ -215,7 +216,7 @@ class RecommendationService:
         actual_savings_cents_monthly: int,
     ) -> dict:
         """Update actual savings for implemented recommendation."""
-        recommendation = await self.recommendation_repo.get_by_id(recommendation_id)
+        recommendation = await self.recommendation_repo.get_by_id_for_update(recommendation_id)
 
         if not recommendation:
             raise ValueError("Recommendation not found")
