@@ -7,15 +7,14 @@ import sentry_sdk
 
 from app.config import settings
 
-if settings.sentry_dsn:
-    sentry_sdk.init(
-        dsn=settings.sentry_dsn,
-        environment=settings.environment,
-        release="preto-api@0.1.0",
-        send_default_pii=True,
-        enable_logs=True,
-        traces_sample_rate=0.1 if settings.is_production else 1.0,
-    )
+sentry_sdk.init(
+    dsn="https://1782131c04822fcb8aaf8af20d70d14d@o4511081174466560.ingest.us.sentry.io/4511089634050048",
+    environment=settings.environment,
+    release="preto-api@0.1.0",
+    send_default_pii=True,
+    enable_logs=True,
+    traces_sample_rate=0.1 if settings.is_production else 1.0,
+)
 
 # Create Celery app
 celery_app = Celery(

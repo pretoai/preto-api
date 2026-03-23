@@ -3,6 +3,7 @@
 import traceback
 from collections.abc import Callable
 
+import sentry_sdk
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -32,7 +33,7 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             return response
         except Exception as exc:
-            # Log exception (will be enhanced in Phase 8)
+            sentry_sdk.capture_exception(exc)
             request_id = getattr(request.state, "request_id", "unknown")
             print(f"[ERROR] Request {request_id}: {str(exc)}")
 
