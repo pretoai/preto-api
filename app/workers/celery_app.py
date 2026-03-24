@@ -65,6 +65,8 @@ celery_app.autodiscover_tasks(
         "app.workers.tasks.recommendation_expiry_task",
         "app.workers.tasks.predictive_alert_task",
         "app.workers.tasks.chargeback_task",
+        "app.workers.tasks.daily_digest_task",
+        "app.workers.tasks.forecast_accuracy_task",
         "app.workers.ml_tasks",
     ]
 )
@@ -170,5 +172,15 @@ celery_app.conf.beat_schedule = {
     "send-monthly-chargeback-reports": {
         "task": "app.workers.tasks.chargeback_task.monthly_chargeback_report_task",
         "schedule": crontab(hour=8, minute=0, day_of_month=1),
+    },
+    # Forecast accuracy backfill — 04:30 UTC (after savings tracking at 04:00)
+    "forecast-accuracy-backfill": {
+        "task": "app.workers.tasks.forecast_accuracy_task.forecast_accuracy_task",
+        "schedule": crontab(hour=4, minute=30),
+    },
+    # Daily Slack digest — 07:00 UTC (after forecasts + predictive alerts)
+    "send-daily-slack-digest": {
+        "task": "app.workers.tasks.daily_digest_task.send_daily_digest_task",
+        "schedule": crontab(hour=7, minute=0),
     },
 }

@@ -1,7 +1,7 @@
 """ML training and forecast generation tasks."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from app.workers.celery_app import celery_app
 
@@ -42,6 +42,14 @@ def train_forecaster_task(workspace_id: int) -> dict:
 
 async def _train_forecaster(workspace_id: int) -> dict:
     """Async implementation."""
+    import tempfile
+
+    import sqlalchemy as sa
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.config import settings
+    from app.models.cost_forecast import CostForecast
     from app.services.ml.forecaster import CostForecaster, InsufficientDataError, get_workspace_cost_history
     from app.services.ml.storage import ModelStorage
 
@@ -51,17 +59,46 @@ async def _train_forecaster(workspace_id: int) -> dict:
         forecaster = CostForecaster()
         metrics = forecaster.train(history)
 
+        # Generate 30-day forecast
+        forecast = forecaster.predict(history)
+
         # Save model artifact
         storage = ModelStorage()
-        import tempfile
         with tempfile.NamedTemporaryFile(suffix=".pkl", delete=False) as f:
             forecaster.save(f.name)
             storage.save_artifact(f"forecaster_ws_{workspace_id}", "latest", f.name)
 
+        # Persist forecast rows to cost_forecasts table (idempotent via ON CONFLICT DO NOTHING)
+        now = datetime.now(UTC)
+        rows = [
+            {
+                "workspace_id": workspace_id,
+                "generated_at": now,
+                "forecast_date": date.fromisoformat(d),
+                "predicted_usd": p,
+                "lower_usd": l,
+                "upper_usd": u,
+            }
+            for d, p, l, u in zip(
+                forecast["dates"], forecast["point"], forecast["lower"], forecast["upper"]
+            )
+        ]
+        if rows:
+            engine = create_async_engine(settings.database_url, echo=False)
+            try:
+                async with engine.begin() as conn:
+                    stmt = pg_insert(CostForecast).values(rows).on_conflict_do_nothing(
+                        constraint="uq_cost_forecast_ws_generated_date"
+                    )
+                    await conn.execute(stmt)
+            finally:
+                await engine.dispose()
+
         return {
             "workspace_id": workspace_id,
             "metrics": metrics,
-            "trained_at": datetime.now(UTC).isoformat(),
+            "forecast_rows": len(rows),
+            "trained_at": now.isoformat(),
         }
     except InsufficientDataError as e:
         return {"workspace_id": workspace_id, "error": str(e)}

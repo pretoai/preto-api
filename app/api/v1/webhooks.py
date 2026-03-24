@@ -1,10 +1,11 @@
 """Webhook endpoints."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_member, get_current_workspace, get_db
+from app.core.clickhouse import get_clickhouse_client
 from app.core.permissions import require_permission
 from app.models.webhook import WebhookConfig
 from app.models.workspace import Workspace
@@ -221,3 +222,55 @@ async def test_webhook(
         error=result_data.get("error"),
         attempts=result_data["attempts"],
     )
+
+
+@router.get(
+    "/{webhook_id}/deliveries",
+    summary="Get recent delivery log for a webhook",
+)
+@require_permission("alert:read")
+async def get_webhook_deliveries(
+    webhook_id: int,
+    limit: int = Query(default=50, ge=1, le=200),
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Return recent delivery attempts for a webhook from the ClickHouse delivery log."""
+    result = await db.execute(
+        select(WebhookConfig).where(
+            WebhookConfig.id == webhook_id,
+            WebhookConfig.workspace_id == workspace.id,
+        )
+    )
+    webhook = result.scalar_one_or_none()
+    if not webhook:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webhook not found")
+
+    try:
+        ch = get_clickhouse_client()
+        rows = ch.query(
+            """
+            SELECT event_type, status_code, attempts, success, error, timestamp
+            FROM webhook_delivery_log
+            WHERE url = {url:String}
+            ORDER BY timestamp DESC
+            LIMIT {limit:Int32}
+            """,
+            parameters={"url": webhook.url, "limit": limit},
+        ).result_rows
+        deliveries = [
+            {
+                "event_type": r[0],
+                "status_code": r[1],
+                "attempts": r[2],
+                "success": bool(r[3]),
+                "error": r[4] or None,
+                "delivered_at": r[5].isoformat() if hasattr(r[5], "isoformat") else str(r[5]),
+            }
+            for r in rows
+        ]
+    except Exception:
+        deliveries = []
+
+    return {"webhook_id": webhook_id, "deliveries": deliveries}

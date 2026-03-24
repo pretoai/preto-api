@@ -1101,6 +1101,40 @@ class RecommendationEngine:
             })
         return recommendations
 
+    async def _load_equivalents(self) -> list[dict[str, Any]]:
+        """Load cross-provider equivalents from DB, falling back to hardcoded list."""
+        try:
+            from sqlalchemy import select
+            from sqlalchemy.ext.asyncio import create_async_engine
+
+            from app.config import settings
+            from app.models.model_equivalence import ModelEquivalence
+
+            engine = create_async_engine(settings.database_url, echo=False)
+            try:
+                async with engine.connect() as conn:
+                    result = await conn.execute(
+                        select(ModelEquivalence).where(ModelEquivalence.is_active.is_(True))
+                    )
+                    rows = result.scalars().all()
+                    if rows:
+                        return [
+                            {
+                                "from_model": r.from_model,
+                                "from_provider": r.from_provider,
+                                "to_model": r.to_model,
+                                "to_provider": r.to_provider,
+                                "savings_pct": r.savings_pct,
+                                "note": r.note or "",
+                            }
+                            for r in rows
+                        ]
+            finally:
+                await engine.dispose()
+        except Exception:
+            pass
+        return CROSS_PROVIDER_EQUIVALENTS
+
     async def _detect_cross_provider_savings(
         self,
         workspace_id: int,
@@ -1112,13 +1146,15 @@ class RecommendationEngine:
         Rule 13: Detect cheaper equivalent on another provider.
 
         Checks usage against known cross-provider equivalent models.
+        Equivalents loaded from DB (model_equivalences table), with hardcoded fallback.
         """
-        if not CROSS_PROVIDER_EQUIVALENTS:
+        equivalents = await self._load_equivalents()
+        if not equivalents:
             return []
 
         model_filter = " OR ".join(
             f"(startsWith(model, '{eq['from_model']}') AND provider = '{eq['from_provider']}')"
-            for eq in CROSS_PROVIDER_EQUIVALENTS
+            for eq in equivalents
         )
 
         query = f"""
@@ -1152,7 +1188,7 @@ class RecommendationEngine:
 
             # Find matching equivalent
             match = None
-            for eq in CROSS_PROVIDER_EQUIVALENTS:
+            for eq in equivalents:
                 if model.startswith(eq["from_model"]) and provider == eq["from_provider"]:
                     match = eq
                     break
@@ -1175,7 +1211,8 @@ class RecommendationEngine:
                 "description": (
                     f"Switching from {model} on {provider} to {match['to_model']} on "
                     f"{match['to_provider']} could save {match['savings_pct']}%. "
-                    f"{match['note']}. Detected {count} requests."
+                    f"{match['note']}. Detected {count} requests. "
+                    f"We recommend A/B testing before full migration."
                 ),
                 "estimated_savings_cents_monthly": estimated_savings,
                 "estimated_savings_percentage": float(match["savings_pct"]),
@@ -1188,6 +1225,24 @@ class RecommendationEngine:
                     "request_count": count,
                     "total_cost_cents": total_cost,
                 },
+                "implementation_guide": (
+                    f"# Switch to {match['to_model']} on {match['to_provider']}\n\n"
+                    f"## Code Change\n\n"
+                    f"Update your API client — only the base URL and model name change:\n\n"
+                    f"```python\n"
+                    f"# Before\n"
+                    f"model = \"{match['from_model']}\"  # {match['from_provider']}\n\n"
+                    f"# After\n"
+                    f"model = \"{match['to_model']}\"  # {match['to_provider']}\n"
+                    f"# Update base_url/api_key to {match['to_provider']} credentials\n"
+                    f"```\n\n"
+                    f"## A/B Testing (Recommended)\n\n"
+                    f"Route 10% of traffic to {match['to_model']} before full migration. "
+                    f"Monitor error rates, latency, and output quality for at least 48 hours.\n\n"
+                    f"## Quality Note\n\n"
+                    f"{match['note']}. "
+                    f"Preto.ai maintains these equivalence mappings based on benchmark comparisons."
+                ),
                 "implementation_difficulty": "hard",
             })
         return recommendations

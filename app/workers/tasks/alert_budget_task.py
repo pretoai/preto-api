@@ -1,13 +1,17 @@
 """Budget alert task (every 5 minutes)."""
 
 import asyncio
-from datetime import UTC, datetime
+import json
+import logging
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import settings
 from app.core.constants import AlertType
 from app.workers.celery_app import celery_app
+
+logger = logging.getLogger(__name__)
 
 
 @celery_app.task(name="app.workers.tasks.alert_budget_task.check_budget_alerts_task")
@@ -24,16 +28,36 @@ def check_budget_alerts_task() -> dict:
     return asyncio.run(_check_budget_alerts())
 
 
+async def _get_pagerduty_key(workspace_id: int) -> str | None:
+    """Read pagerduty_integration_key from the workspace integrations config in Redis."""
+    import redis.asyncio as aioredis
+
+    r = aioredis.from_url(settings.redis_url, decode_responses=True)
+    try:
+        raw = await r.get(f"ws:{workspace_id}:integrations_config")
+        if not raw:
+            return None
+        config = json.loads(raw)
+        return config.get("pagerduty_integration_key") or None
+    except Exception:
+        return None
+    finally:
+        await r.aclose()
+
+
 async def _check_budget_alerts() -> dict:
     """Async implementation of budget alert checking."""
-    from sqlalchemy import select
+    from sqlalchemy import and_, select
 
+    from app.models.alert_event import AlertEvent
     from app.models.alert_rule import AlertRule
     from app.services.alert_engine import AlertEngine
+    from app.services.integrations.pagerduty import resolve_incident, trigger_incident
 
     # Create async engine
     engine = create_async_engine(settings.database_url)
     alerts_fired = 0
+    resolved = 0
 
     async with engine.begin() as conn:
         # Get all active budget threshold alert rules
@@ -44,6 +68,8 @@ async def _check_budget_alerts() -> dict:
             )
         )
         rules = result.scalars().all()
+
+        two_hours_ago = datetime.now(UTC) - timedelta(hours=2)
 
         for rule in rules:
             try:
@@ -72,16 +98,52 @@ async def _check_budget_alerts() -> dict:
                     from app.workers.tasks.dispatch_notification_task import (
                         dispatch_notification_task,
                     )
-
                     dispatch_notification_task.delay(rule.id, event_data)
 
+                    # Trigger PagerDuty incident if configured
+                    pd_key = await _get_pagerduty_key(rule.workspace_id)
+                    if pd_key:
+                        try:
+                            await trigger_incident(
+                                routing_key=pd_key,
+                                alert_event=event_data,
+                                dedup_key=f"preto-budget-{rule.id}",
+                            )
+                        except Exception as e:
+                            logger.warning("PagerDuty trigger failed for rule %s: %s", rule.id, e)
+
+                else:
+                    # Alert did not fire — resolve PagerDuty incident if one was recently triggered
+                    recent_event = await conn.execute(
+                        select(AlertEvent).where(
+                            and_(
+                                AlertEvent.alert_rule_id == rule.id,
+                                AlertEvent.created_at >= two_hours_ago,
+                            )
+                        ).limit(1)
+                    )
+                    if recent_event.scalars().first() is not None:
+                        pd_key = await _get_pagerduty_key(rule.workspace_id)
+                        if pd_key:
+                            try:
+                                await resolve_incident(
+                                    routing_key=pd_key,
+                                    dedup_key=f"preto-budget-{rule.id}",
+                                )
+                                resolved += 1
+                            except Exception as e:
+                                logger.warning(
+                                    "PagerDuty resolve failed for rule %s: %s", rule.id, e
+                                )
+
             except Exception as e:
-                print(f"Error evaluating alert rule {rule.id}: {e}")
+                logger.error("Error evaluating alert rule %s: %s", rule.id, e)
 
     await engine.dispose()
 
     return {
         "rules_evaluated": len(rules),
         "alerts_fired": alerts_fired,
+        "pd_resolved": resolved,
         "evaluated_at": datetime.now(UTC).isoformat(),
     }

@@ -3,9 +3,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_workspace, get_db
+from app.models.cost_center import CostCenter
 from app.models.workspace import Workspace
 from app.services.cost_allocation_service import CostAllocationService
 
@@ -63,6 +65,11 @@ async def create_cost_center(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new cost center."""
+    existing_count = await db.scalar(
+        select(func.count()).where(CostCenter.workspace_id == workspace.id)
+    )
+    if existing_count is not None and existing_count >= 50:
+        raise HTTPException(status_code=400, detail="Maximum of 50 cost centers per workspace")
     service = CostAllocationService(db)
     mappings_dicts = (
         [m.model_dump() for m in body.mappings] if body.mappings else None
