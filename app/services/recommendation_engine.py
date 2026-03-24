@@ -1659,7 +1659,7 @@ class RecommendationEngine:
                 prompt,
                 model,
                 count() AS cnt,
-                sum(cost_usd) AS total_cost,
+                sum(total_cost_cents) / 100.0 AS total_cost,
                 avg(prompt_tokens) AS avg_tokens
             FROM llm_requests
             WHERE workspace_id = {workspace_id:Int64}

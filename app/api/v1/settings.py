@@ -367,7 +367,7 @@ async def get_cache_stats(
         # Estimate savings: average cost per request * cache hits
         cost_result = ch.query(
             """
-            SELECT avg(cost_usd) FROM llm_requests
+            SELECT avg(total_cost_cents) / 100.0 FROM llm_requests
             WHERE workspace_id = {ws_id:UInt32}
               AND timestamp >= now() - INTERVAL 30 DAY
               AND cache_hit = false
