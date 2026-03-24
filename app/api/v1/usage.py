@@ -205,7 +205,7 @@ async def export_usage(
     format: str = Query(default="csv", pattern="^(csv)$"),
     view: str = Query(
         default="by-model",
-        pattern="^(by-model|by-feature|by-user|by-day|by-hour)$",
+        pattern="^(by-model|by-feature|by-user|by-day|by-hour|by-provider)$",
     ),
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
@@ -213,12 +213,13 @@ async def export_usage(
     """
     Export usage data as CSV (Gap #1).
 
-    Supports all 5 usage views:
+    Supports all 6 usage views:
     - by-model: Provider, model, cost, requests, tokens
     - by-feature: Feature, cost, requests, tokens
     - by-user: End user ID, cost, requests, tokens
     - by-day: Date, cost, requests
     - by-hour: Hour, requests, cost, latency
+    - by-provider: Provider, cost, requests, tokens
 
     Returns CSV file for download.
     """

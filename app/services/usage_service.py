@@ -360,6 +360,12 @@ class UsageService:
             ]
             fieldnames = ["hour", "request_count", "cost_cents", "avg_latency"]
 
+        elif view == "by-provider":
+            data = (await self.get_usage_by_provider(workspace_id, start_date, end_date))[
+                "breakdown"
+            ]
+            fieldnames = ["provider", "cost_cents", "request_count", "total_tokens"]
+
         else:
             raise ValueError(f"Invalid view: {view}")
 
