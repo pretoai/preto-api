@@ -7,7 +7,7 @@ Uses a Redis distributed lock to prevent overlapping runs.
 
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.workers.celery_app import celery_app
 
@@ -63,6 +63,24 @@ async def _process_expiry() -> dict:
                 rec.status = RecommendationStatus.EXPIRED.value
                 expired_count += 1
 
+            # Auto-snooze: active recs older than 30 days with no user interaction
+            # → snooze for 14 days for re-evaluation
+            thirty_days_ago = now - timedelta(days=30)
+            stale_result = await db.execute(
+                select(Recommendation).where(
+                    Recommendation.status == RecommendationStatus.ACTIVE.value,
+                    Recommendation.created_at <= thirty_days_ago,
+                    Recommendation.dismissed_reason.is_(None),
+                    Recommendation.remind_at.is_(None),
+                )
+            )
+            stale_active = stale_result.scalars().all()
+            auto_snoozed = 0
+            for rec in stale_active:
+                rec.status = RecommendationStatus.SNOOZED.value
+                rec.remind_at = now + timedelta(days=14)
+                auto_snoozed += 1
+
             await db.commit()
 
     except Exception as e:
@@ -73,5 +91,6 @@ async def _process_expiry() -> dict:
 
     return {
         "expired": expired_count,
+        "auto_snoozed": auto_snoozed,
         "run_at": datetime.now(UTC).isoformat(),
     }

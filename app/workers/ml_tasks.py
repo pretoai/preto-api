@@ -6,9 +6,33 @@ from datetime import UTC, datetime
 from app.workers.celery_app import celery_app
 
 
+@celery_app.task(name="app.workers.ml_tasks.dispatch_forecast_task")
+def dispatch_forecast_task() -> dict:
+    """Dispatch forecast training for all active workspaces. Runs daily at 05:30 UTC."""
+    return asyncio.run(_dispatch_forecast())
+
+
+async def _dispatch_forecast() -> dict:
+    """Queue train_forecaster_task for every workspace."""
+    from app.core.database import get_db_session
+    from app.models.workspace import Workspace
+    from sqlalchemy import select
+
+    dispatched = 0
+    async with get_db_session() as session:
+        result = await session.execute(select(Workspace.id))
+        workspace_ids = [row[0] for row in result.all()]
+
+    for ws_id in workspace_ids:
+        train_forecaster_task.delay(ws_id)
+        dispatched += 1
+
+    return {"dispatched": dispatched, "dispatched_at": datetime.now(UTC).isoformat()}
+
+
 @celery_app.task(name="app.workers.ml_tasks.train_forecaster_task")
 def train_forecaster_task(workspace_id: int) -> dict:
-    """Train cost forecaster for a workspace. Run weekly."""
+    """Train cost forecaster for a workspace. Run daily via dispatch_forecast_task."""
     return asyncio.run(_train_forecaster(workspace_id))
 
 

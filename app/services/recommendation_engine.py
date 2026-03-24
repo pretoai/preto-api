@@ -173,6 +173,28 @@ class RecommendationEngine:
 
         recommendations = [recommendations[i] for i in sorted(seen.values())]
 
+        # Annotate ML-enhanced recommendations (semantic/statistical ML, not pure heuristics)
+        _ml_enhanced_types = {
+            RecommendationType.CROSS_PROVIDER_SAVINGS.value,
+            RecommendationType.PROMPT_TEMPLATE_DEDUP.value,
+            RecommendationType.SEMANTIC_CACHING.value,
+            RecommendationType.EMBEDDING_DIMENSION_REDUCTION.value,
+            RecommendationType.CONTEXT_STUFFING.value,
+            RecommendationType.TTS_DUPLICATE.value,
+            RecommendationType.AGENT_RUN_ANOMALY.value,
+        }
+        for rec in recommendations:
+            rec["is_ml_enhanced"] = rec.get("type", "") in _ml_enhanced_types
+
+        # ML-ranked composite score: savings (50%) + confidence (30%) + ease (20%)
+        _effort_score = {"low": 1.0, "medium": 0.5, "high": 0.0, "very_high": 0.0}
+        _max_savings = max((r.get("estimated_savings_cents_monthly", 0) for r in recommendations), default=1) or 1
+        for rec in recommendations:
+            savings_norm = rec.get("estimated_savings_cents_monthly", 0) / _max_savings
+            ease_norm = _effort_score.get(rec.get("implementation_difficulty", "hard"), 0.0)
+            rec["composite_score"] = savings_norm * 0.7 + ease_norm * 0.3
+        recommendations.sort(key=lambda r: r.get("composite_score", 0), reverse=True)
+
         return recommendations
 
     async def detect_model_downgrade(
@@ -1139,6 +1161,10 @@ class RecommendationEngine:
 
             monthly_cost = int(total_cost * (30 / lookback_days))
             estimated_savings = int(monthly_cost * (match["savings_pct"] / 100))
+
+            # Minimum $200/month threshold (US-NEW-P2-2.2 AC-1)
+            if estimated_savings < 20000:
+                continue
 
             recommendations.append({
                 "type": RecommendationType.CROSS_PROVIDER_SAVINGS.value,

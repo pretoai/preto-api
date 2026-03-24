@@ -203,6 +203,126 @@ class CostAllocationService:
                     return center.id
         return 0  # Unassigned
 
+    async def get_time_series(self, workspace_id: int, period: str) -> dict:
+        """Get daily cost breakdown by cost center for a given period."""
+        centers = await self.get_cost_centers(workspace_id)
+        ch_client = get_clickhouse_client()
+        year, month = period.split("-")
+
+        query = """
+        SELECT
+            toDate(timestamp) as date,
+            feature,
+            end_user_id,
+            environment,
+            model,
+            SUM(total_cost_cents) as cost_cents
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND toYear(timestamp) = {year:UInt32}
+          AND toMonth(timestamp) = {month:UInt32}
+        GROUP BY date, feature, end_user_id, environment, model
+        ORDER BY date
+        """
+
+        result = ch_client.query(
+            query,
+            parameters={
+                "workspace_id": workspace_id,
+                "year": int(year),
+                "month": int(month),
+            },
+        )
+
+        by_date: dict[str, dict[str, float]] = {}
+        center_names: set[str] = set()
+
+        for row in result.result_rows:
+            date, feature, user_id, environment, model, cost_cents = row
+            date_str = date.strftime("%Y-%m-%d") if hasattr(date, "strftime") else str(date)[:10]
+            if date_str not in by_date:
+                by_date[date_str] = {}
+            center_id = self._match_to_cost_center(centers, feature, user_id, environment, model)
+            center_name = next((c.name for c in centers if c.id == center_id), "Unassigned")
+            center_names.add(center_name)
+            by_date[date_str][center_name] = by_date[date_str].get(center_name, 0) + cost_cents / 100
+
+        series = [{"date": d, **costs} for d, costs in sorted(by_date.items())]
+
+        return {
+            "period": period,
+            "cost_centers": sorted(center_names),
+            "series": series,
+        }
+
+    async def get_breakdown(self, workspace_id: int, center_id: int, period: str) -> dict:
+        """Get cost breakdown by model for a specific cost center."""
+        centers = await self.get_cost_centers(workspace_id)
+        center = next((c for c in centers if c.id == center_id), None)
+        if not center:
+            raise ValueError("Cost center not found")
+
+        ch_client = get_clickhouse_client()
+        year, month = period.split("-")
+
+        col_map = {
+            "feature": "feature",
+            "user": "end_user_id",
+            "environment": "environment",
+            "model": "model",
+        }
+        conditions: list[str] = []
+        params: dict = {
+            "workspace_id": workspace_id,
+            "year": int(year),
+            "month": int(month),
+        }
+        for i, mapping in enumerate(center.mappings):
+            col = col_map.get(mapping.match_type)
+            if col:
+                key = f"val_{i}"
+                conditions.append(f"({col} = {{{key}:String}})")
+                params[key] = mapping.match_value
+
+        where_mapping = f"AND ({' OR '.join(conditions)})" if conditions else ""
+
+        query = f"""
+        SELECT
+            model,
+            SUM(total_cost_cents) as cost_cents,
+            COUNT(*) as request_count
+        FROM llm_requests
+        WHERE workspace_id = {{workspace_id:UInt32}}
+          AND toYear(timestamp) = {{year:UInt32}}
+          AND toMonth(timestamp) = {{month:UInt32}}
+          {where_mapping}
+        GROUP BY model
+        ORDER BY cost_cents DESC
+        """
+
+        result = ch_client.query(query, parameters=params)
+
+        breakdown = []
+        total_cents = 0
+        for row in result.result_rows:
+            model, cost_cents, req_count = row
+            total_cents += cost_cents
+            breakdown.append({
+                "model": model,
+                "cost_usd": round(cost_cents / 100, 4),
+                "request_count": int(req_count),
+            })
+
+        for item in breakdown:
+            item["percentage"] = round(item["cost_usd"] / (total_cents / 100) * 100, 2) if total_cents > 0 else 0
+
+        return {
+            "cost_center_id": center_id,
+            "cost_center_name": center.name,
+            "period": period,
+            "breakdown": breakdown,
+        }
+
     async def generate_chargeback_csv(
         self, workspace_id: int, period: str
     ) -> str:

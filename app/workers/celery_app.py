@@ -63,6 +63,9 @@ celery_app.autodiscover_tasks(
         "app.workers.tasks.dispatch_notification_task",
         "app.workers.tasks.snooze_expiry_task",
         "app.workers.tasks.recommendation_expiry_task",
+        "app.workers.tasks.predictive_alert_task",
+        "app.workers.tasks.chargeback_task",
+        "app.workers.ml_tasks",
     ]
 )
 
@@ -152,5 +155,20 @@ celery_app.conf.beat_schedule = {
     "expire-stale-recommendations": {
         "task": "app.workers.tasks.recommendation_expiry_task.recommendation_expiry_task",
         "schedule": crontab(hour=3, minute=30),
+    },
+    # Daily forecast generation dispatch - 05:30 UTC
+    "dispatch-daily-forecasts": {
+        "task": "app.workers.ml_tasks.dispatch_forecast_task",
+        "schedule": crontab(hour=5, minute=30),
+    },
+    # Predictive budget alerts - 06:00 UTC (after forecasts are generated)
+    "check-predictive-budget-alerts": {
+        "task": "app.workers.tasks.predictive_alert_task.predictive_alert_check_task",
+        "schedule": crontab(hour=6, minute=0),
+    },
+    # Monthly chargeback reports - 1st of month, 08:00 UTC
+    "send-monthly-chargeback-reports": {
+        "task": "app.workers.tasks.chargeback_task.monthly_chargeback_report_task",
+        "schedule": crontab(hour=8, minute=0, day_of_month=1),
     },
 }

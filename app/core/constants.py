@@ -89,6 +89,7 @@ class AlertType(StrEnum):
     COST_SPIKE = "cost_spike"
     DAILY_SUMMARY = "daily_summary"
     ERROR_RATE = "error_rate"
+    PREDICTIVE_BUDGET = "predictive_budget"
 
 
 class AlertChannel(StrEnum):

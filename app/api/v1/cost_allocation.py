@@ -139,6 +139,32 @@ async def export_chargeback(
         )
 
 
+@router.get("/time-series")
+async def get_time_series(
+    period: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
+    workspace: Workspace = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get daily cost time-series by cost center for a given period."""
+    service = CostAllocationService(db)
+    return await service.get_time_series(workspace.id, period)
+
+
+@router.get("/{center_id}/breakdown")
+async def get_center_breakdown(
+    center_id: int,
+    period: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
+    workspace: Workspace = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get cost breakdown by model for a specific cost center."""
+    service = CostAllocationService(db)
+    try:
+        return await service.get_breakdown(workspace.id, center_id, period)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
 @router.get("/report")
 async def get_allocation_report(
     period: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
