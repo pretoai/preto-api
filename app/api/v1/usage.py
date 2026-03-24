@@ -15,6 +15,7 @@ from app.schemas.usage import (
     UsageByFeatureResponse,
     UsageByHourResponse,
     UsageByModelResponse,
+    UsageByProviderResponse,
     UsageByUserResponse,
 )
 from app.services.usage_service import UsageService
@@ -54,6 +55,22 @@ async def get_usage_by_model(
     data = await usage_service.get_usage_by_model(workspace.id, start_date, end_date)
 
     return UsageByModelResponse(**data)
+
+
+@router.get("/by-provider", response_model=UsageByProviderResponse)
+async def get_usage_by_provider(
+    current_user: Annotated[User, Depends(get_current_user)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    start_date: date | None = Query(None, description="Start date"),
+    end_date: date | None = Query(None, description="End date"),
+) -> UsageByProviderResponse:
+    """Get usage breakdown by provider (OpenAI, Anthropic, NVIDIA, etc.)."""
+    if not start_date or not end_date:
+        start_date, end_date = get_default_date_range()
+
+    usage_service = UsageService()
+    data = await usage_service.get_usage_by_provider(workspace.id, start_date, end_date)
+    return UsageByProviderResponse(**data)
 
 
 @router.get("/by-feature", response_model=UsageByFeatureResponse)

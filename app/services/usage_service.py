@@ -58,6 +58,29 @@ class UsageService:
 
         return result
 
+    async def get_usage_by_provider(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+    ) -> dict[str, Any]:
+        """Get cost/request breakdown by provider (OpenAI, Anthropic, etc.)."""
+        cache_key = f"usage:by_provider:{workspace_id}:{start_date}:{end_date}"
+
+        cached = await get_cache(cache_key)
+        if cached:
+            return cached
+
+        data = await self.analytics_repo.get_usage_by_provider(
+            workspace_id,
+            start_date,
+            end_date,
+        )
+
+        result = {"breakdown": data}
+        await set_cache(cache_key, result, ttl=600)
+        return result
+
     async def get_usage_by_feature(
         self,
         workspace_id: int,

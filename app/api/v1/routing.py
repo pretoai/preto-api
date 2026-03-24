@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_member, get_current_workspace, get_db
+from app.core.clickhouse import execute_query
 from app.core.permissions import require_permission
 from app.models.routing import RoutingConfig, RoutingRule
 from app.models.workspace import Workspace
@@ -173,6 +174,58 @@ async def enable_live_routing(
     config.dry_run_override = False
     await db.commit()
     return {"message": "Live routing enabled"}
+
+
+@router.get("/dry-run-savings")
+@require_permission("settings:read")
+async def get_dry_run_savings(
+    workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
+) -> dict:
+    """
+    Estimate savings if routing had been live during the current month's dry-run period.
+
+    Queries ClickHouse for rows where routing_action = 'simulated', then projects
+    savings using the 60% average cost-reduction observed on actual routed requests.
+    Returns zero values when dry-run is not active or no simulated rows exist.
+    """
+    query = """
+    SELECT
+        count() AS simulated_requests,
+        sum(total_cost_cents) AS baseline_cost_cents,
+        min(toDate(timestamp)) AS period_start,
+        max(toDate(timestamp)) AS period_end
+    FROM llm_requests
+    WHERE workspace_id = {workspace_id:UInt32}
+      AND routing_action = 'simulated'
+      AND toStartOfMonth(timestamp) = toStartOfMonth(now())
+    """
+
+    result = execute_query(query, {"workspace_id": workspace.id})
+    rows = result.result_rows
+
+    if not rows or rows[0][0] == 0:
+        return {
+            "simulated_requests": 0,
+            "projected_savings_usd": 0.0,
+            "baseline_cost_usd": 0.0,
+            "projection_period_days": 0,
+        }
+
+    simulated_requests, baseline_cost_cents, period_start, period_end = rows[0]
+    baseline_usd = (baseline_cost_cents or 0) / 100.0
+
+    # Use 60% cost-reduction estimate (consistent with savings_aggregation_task)
+    projected_savings_usd = round(baseline_usd * 0.60, 4)
+
+    days = (period_end - period_start).days + 1 if period_start and period_end else 0
+
+    return {
+        "simulated_requests": int(simulated_requests),
+        "projected_savings_usd": projected_savings_usd,
+        "baseline_cost_usd": round(baseline_usd, 4),
+        "projection_period_days": days,
+    }
 
 
 @router.get("/rules", response_model=list[RoutingRuleResponse])

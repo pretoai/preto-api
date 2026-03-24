@@ -108,6 +108,21 @@ class UsageByEnvironmentResponse(BaseModel):
     breakdown: list[EnvironmentBreakdown]
 
 
+class ProviderBreakdown(BaseModel):
+    """Provider usage breakdown."""
+
+    provider: str
+    cost_cents: int
+    request_count: int
+    total_tokens: int
+
+
+class UsageByProviderResponse(BaseModel):
+    """Usage by provider response."""
+
+    breakdown: list[ProviderBreakdown]
+
+
 class UsageExportParams(BaseModel):
     """Usage export parameters."""
 
