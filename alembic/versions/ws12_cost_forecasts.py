@@ -1,7 +1,7 @@
 """Add cost_forecasts table and is_ml_enhanced to recommendations.
 
 Revision ID: ws12001
-Revises: ws11001
+Revises: 9f516ecf0368
 Create Date: 2026-03-25 00:00:00.000000
 
 """
@@ -9,7 +9,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "ws12001"
-down_revision = "ws11001"
+down_revision = "9f516ecf0368"
 branch_labels = None
 depends_on = None
 

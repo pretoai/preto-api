@@ -14,14 +14,18 @@ def dispatch_forecast_task() -> dict:
 
 async def _dispatch_forecast() -> dict:
     """Queue train_forecaster_task for every workspace."""
-    from app.core.database import get_db_session
-    from app.models.workspace import Workspace
     from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import create_async_engine
 
+    from app.config import settings
+    from app.models.workspace import Workspace
+
+    engine = create_async_engine(settings.database_url, echo=False)
     dispatched = 0
-    async with get_db_session() as session:
-        result = await session.execute(select(Workspace.id))
+    async with engine.connect() as conn:
+        result = await conn.execute(select(Workspace.id))
         workspace_ids = [row[0] for row in result.all()]
+    await engine.dispose()
 
     for ws_id in workspace_ids:
         train_forecaster_task.delay(ws_id)

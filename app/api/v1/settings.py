@@ -385,3 +385,151 @@ async def get_cache_stats(
         )
     except Exception:
         return CacheStatsResponse()
+
+
+# External Integrations (Fix 7)
+
+_INTEGRATIONS_KEY = "ws:{ws_id}:integrations_config"
+
+
+class IntegrationsResponse(BaseModel):
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "https://cloud.langfuse.com"
+    otel_endpoint: str = ""
+    slack_webhook_url: str = ""
+    pagerduty_integration_key: str = ""
+
+
+class UpdateIntegrationsRequest(BaseModel):
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: str | None = None
+    langfuse_host: str | None = None
+    otel_endpoint: str | None = None
+    slack_webhook_url: str | None = None
+    pagerduty_integration_key: str | None = None
+
+
+class TestSlackRequest(BaseModel):
+    slack_webhook_url: str
+
+
+class TestPagerDutyRequest(BaseModel):
+    pagerduty_integration_key: str
+
+
+async def _get_integrations_config(redis_client: object, workspace_id: int) -> dict:
+    key = _INTEGRATIONS_KEY.format(ws_id=workspace_id)
+    raw = await redis_client.get(key)  # type: ignore[attr-defined]
+    if raw:
+        try:
+            return json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            pass
+    return IntegrationsResponse().model_dump()
+
+
+@router.get(
+    "/integrations",
+    response_model=IntegrationsResponse,
+    summary="Get external integration settings",
+)
+@require_permission("settings:read")
+async def get_integrations(
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+) -> IntegrationsResponse:
+    """Get current external integration configuration."""
+    redis_client = await get_redis()
+    config = await _get_integrations_config(redis_client, workspace.id)
+    return IntegrationsResponse(**config)
+
+
+@router.put(
+    "/integrations",
+    response_model=IntegrationsResponse,
+    summary="Save external integration settings",
+)
+@require_permission("settings:update")
+async def update_integrations(
+    request: UpdateIntegrationsRequest,
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+) -> IntegrationsResponse:
+    """Save external integration configuration."""
+    redis_client = await get_redis()
+    config = await _get_integrations_config(redis_client, workspace.id)
+
+    updates = request.model_dump(exclude_none=True)
+    config.update(updates)
+
+    key = _INTEGRATIONS_KEY.format(ws_id=workspace.id)
+    await redis_client.set(key, json.dumps(config))  # type: ignore[attr-defined]
+
+    return IntegrationsResponse(**config)
+
+
+@router.post(
+    "/integrations/test-slack",
+    summary="Send a test message to the configured Slack webhook",
+)
+@require_permission("settings:update")
+async def test_slack(
+    request: TestSlackRequest,
+    current_member: WorkspaceMember = Depends(get_current_member),
+) -> dict:
+    """POST to the Slack webhook URL with a test message."""
+    import httpx
+
+    if not request.slack_webhook_url:
+        raise HTTPException(status_code=400, detail="No webhook URL provided")
+
+    payload = {
+        "text": ":white_check_mark: This is a test message from Preto.ai — your Slack integration is working!"
+    }
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(request.slack_webhook_url, json=payload)
+        if resp.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Slack returned {resp.status_code}: {resp.text}")
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail=f"Request failed: {exc}")
+
+    return {"ok": True}
+
+
+@router.post(
+    "/integrations/test-pagerduty",
+    summary="Send a test incident to PagerDuty",
+)
+@require_permission("settings:update")
+async def test_pagerduty(
+    request: TestPagerDutyRequest,
+    current_member: WorkspaceMember = Depends(get_current_member),
+) -> dict:
+    """Trigger a test PagerDuty incident then resolve it immediately."""
+    from app.services.integrations.pagerduty import resolve_incident, trigger_incident
+
+    if not request.pagerduty_integration_key:
+        raise HTTPException(status_code=400, detail="No integration key provided")
+
+    test_event = {
+        "type": "test",
+        "title": "Preto.ai — Test Incident",
+        "message": "This is a test incident from Preto.ai. If you see this, your PagerDuty integration is working!",
+        "severity": "info",
+        "workspace_id": "test",
+    }
+    dedup_key = "preto-test-incident"
+    try:
+        result = await trigger_incident(request.pagerduty_integration_key, test_event, dedup_key)
+        if result.get("status_code", 0) not in (200, 202):
+            raise HTTPException(status_code=502, detail=f"PagerDuty returned {result.get('status_code')}")
+        # Immediately resolve so it doesn't page anyone
+        await resolve_incident(request.pagerduty_integration_key, dedup_key)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    return {"ok": True}

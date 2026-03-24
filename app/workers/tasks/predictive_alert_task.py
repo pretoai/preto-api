@@ -19,6 +19,7 @@ def predictive_alert_check_task() -> dict:
 
 async def _check_predictive_alerts() -> dict:
     """Async implementation."""
+    import sqlalchemy as sa
     from sqlalchemy import and_, extract, func, select
     from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -49,9 +50,9 @@ async def _check_predictive_alerts() -> dict:
                     select(func.count()).where(
                         and_(
                             AlertEvent.workspace_id == ws.id,
-                            AlertEvent.alert_type == AlertType.PREDICTIVE_BUDGET.value,
-                            extract("year", AlertEvent.triggered_at) == now.year,
-                            extract("month", AlertEvent.triggered_at) == now.month,
+                            AlertEvent.type == AlertType.PREDICTIVE_BUDGET.value,
+                            extract("year", AlertEvent.created_at) == now.year,
+                            extract("month", AlertEvent.created_at) == now.month,
                         )
                     )
                 )
@@ -72,15 +73,20 @@ async def _check_predictive_alerts() -> dict:
 
                 if projected_monthly > budget_cap:
                     await conn.execute(
-                        AlertEvent.__table__.insert().values(
+                        sa.insert(AlertEvent).values(
                             workspace_id=ws.id,
-                            alert_type=AlertType.PREDICTIVE_BUDGET.value,
+                            type=AlertType.PREDICTIVE_BUDGET.value,
                             severity="warning",
+                            title="Predictive Budget Alert",
                             message=(
                                 f"Forecast: projected month-end spend ${projected_monthly:.2f} "
                                 f"exceeds your ${budget_cap:.2f} monthly cap."
                             ),
-                            triggered_at=now,
+                            event_data={
+                                "projected_monthly_spend": projected_monthly,
+                                "budget_cap": budget_cap,
+                            },
+                            channels_notified=[],
                             acknowledged=False,
                         )
                     )

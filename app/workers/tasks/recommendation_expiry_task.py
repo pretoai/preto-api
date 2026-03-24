@@ -70,7 +70,7 @@ async def _process_expiry() -> dict:
                 select(Recommendation).where(
                     Recommendation.status == RecommendationStatus.ACTIVE.value,
                     Recommendation.created_at <= thirty_days_ago,
-                    Recommendation.dismissed_reason.is_(None),
+                    Recommendation.dismissal_reason.is_(None),
                     Recommendation.remind_at.is_(None),
                 )
             )
