@@ -79,6 +79,26 @@ ROUTING_PRESETS = [
             },
         ],
     },
+    {
+        "id": "code-ai-short-snippets",
+        "name": "Code AI — Short Snippets",
+        "description": (
+            "Route short code generation requests (< 300 tokens) to a cheaper model. "
+            "Ideal for autocomplete, inline suggestions, and quick snippet generation."
+        ),
+        "typical_savings_pct": 45,
+        "feature_tags": ["code", "snippet", "autocomplete", "codegen", "inline-completion"],
+        "rules": [
+            {
+                "name": "Short code snippets → budget model",
+                "priority": 10,
+                "max_tokens": 300,
+                "target_model": "gpt-4o-mini",
+                "target_provider": "openai",
+                "description": "Short code snippets don't require full model capability",
+            },
+        ],
+    },
 ]
 
 

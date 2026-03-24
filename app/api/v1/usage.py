@@ -243,3 +243,24 @@ async def export_usage(
             "Content-Disposition": f"attachment; filename=usage-{view}-{start_date}-{end_date}.csv"
         },
     )
+
+
+@router.get("/tts")
+async def get_tts_breakdown(
+    current_user: Annotated[User, Depends(get_current_user)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    start_date: date | None = Query(None),
+    end_date: date | None = Query(None),
+) -> list[dict]:
+    """
+    TTS/Audio usage breakdown by provider, model, and voice_id.
+
+    Returns rows with: provider, model, voice_id, total_chars,
+    request_count, total_cost_cents, estimated_audio_seconds (~150 chars/sec).
+    """
+    if not start_date or not end_date:
+        start_date, end_date = get_default_date_range()
+
+    from app.repositories.analytics_repo import AnalyticsRepository
+    repo = AnalyticsRepository()
+    return await repo.get_tts_breakdown(workspace.id, start_date, end_date)

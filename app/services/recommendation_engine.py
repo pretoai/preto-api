@@ -1530,16 +1530,45 @@ class RecommendationEngine:
             if not downgrade:
                 continue
 
+            # Rule 17: Only recommend multilingual → flash for English-only workloads.
+            # eleven_multilingual_v2 is necessary for non-English content; flash only supports English.
+            if model == "eleven_multilingual_v2":
+                sample_result = execute_query(
+                    """
+                    SELECT p.prompt
+                    FROM llm_prompts p
+                    INNER JOIN llm_requests r ON r.request_id = p.request_id
+                    WHERE r.workspace_id = {workspace_id:UInt32}
+                      AND r.model = {model:String}
+                      AND p.workspace_id = {workspace_id:UInt32}
+                      AND p.prompt != ''
+                    LIMIT 20
+                    """,
+                    {"workspace_id": workspace_id, "model": model},
+                )
+                samples = [r[0] for r in sample_result.result_rows if r[0]]
+                if samples:
+                    total_sample_chars = sum(len(s) for s in samples)
+                    ascii_chars = sum(sum(1 for c in s if ord(c) < 128) for s in samples)
+                    ascii_ratio = ascii_chars / total_sample_chars if total_sample_chars > 0 else 1.0
+                    if ascii_ratio < 0.90:
+                        # Non-English content detected — skip recommendation
+                        continue
+
             target_model, savings_pct = downgrade
             monthly_cost = int(total_cost * (30 / lookback_days))
             estimated_savings = int(monthly_cost * (savings_pct / 100))
+
+            note = ""
+            if model == "eleven_multilingual_v2":
+                note = " Note: This recommendation applies only when your TTS content is English-only."
 
             recommendations.append({
                 "type": RecommendationType.TTS_MODEL_DOWNGRADE.value,
                 "title": f"Switch TTS model: {model} → {target_model}",
                 "description": (
                     f"You're using {model} for {count} TTS requests ({total_chars:,} characters). "
-                    f"Switching to {target_model} could save ~{savings_pct}% with comparable quality."
+                    f"Switching to {target_model} could save ~{savings_pct}% with comparable quality.{note}"
                 ),
                 "estimated_savings_cents_monthly": estimated_savings,
                 "estimated_savings_percentage": float(savings_pct),
@@ -1733,6 +1762,36 @@ class RecommendationEngine:
         except ImportError:
             return []
 
+        # Prompt logging prerequisite check — semantic clustering requires prompt content
+        try:
+            from sqlalchemy.ext.asyncio import create_async_engine
+            from sqlalchemy import select as sa_select
+            from app.config import settings
+            from app.models.workspace import Workspace as WorkspaceModel
+
+            _engine = create_async_engine(settings.database_url, echo=False)
+            async with _engine.connect() as _conn:
+                _ws_result = await _conn.execute(
+                    sa_select(WorkspaceModel.log_prompts).where(WorkspaceModel.id == workspace_id)
+                )
+                log_prompts = _ws_result.scalar_one_or_none()
+            await _engine.dispose()
+        except Exception:
+            log_prompts = None
+
+        if not log_prompts:
+            return [{
+                "type": RecommendationType.SEMANTIC_CACHING.value,
+                "title": "Enable prompt logging to detect semantic caching opportunities",
+                "description": (
+                    "Semantic caching analysis requires prompt content. "
+                    "Enable prompt logging in Settings → Privacy to unlock this analysis."
+                ),
+                "estimated_savings_cents_monthly": 0,
+                "evidence": {"requires_prompt_logging": True},
+                "implementation_difficulty": "easy",
+            }]
+
         # Fetch recent prompts
         result = await execute_query(
             """
@@ -1809,6 +1868,7 @@ class RecommendationEngine:
         time_keywords = {"today", "now", "current", "latest", "yesterday", "this week", "this month"}
 
         recommendations = []
+        cluster_details = []
         for cluster in clusters:
             total_count = sum(meta[idx]["count"] for idx in cluster)
             total_cost = sum(meta[idx]["total_cost"] for idx in cluster)
@@ -1819,11 +1879,35 @@ class RecommendationEngine:
             is_time_sensitive = any(kw in sample_text for kw in time_keywords)
             cache_hit_rate = 0.6 if is_time_sensitive else 0.85
 
+            # Compute average pairwise similarity for this cluster
+            cluster_sims = [
+                sim_matrix[cluster[i]][cluster[j]]
+                for i in range(len(cluster))
+                for j in range(i + 1, len(cluster))
+            ]
+            avg_similarity = sum(cluster_sims) / len(cluster_sims) if cluster_sims else similarity_threshold
+
+            # Three-tier cache strategy classification
+            if avg_similarity >= 0.99:
+                cache_strategy = "exact"       # Near-identical → exact hash cache
+            elif avg_similarity >= 0.90:
+                cache_strategy = "semantic"    # High similarity → vector similarity cache
+            else:
+                cache_strategy = "template"    # Moderate similarity → extract template pattern
+
             monthly_cost = total_cost * (30 / max((end_date - start_date).days, 1))
             estimated_savings = int(monthly_cost * cache_hit_rate * 100)  # cents
 
             if estimated_savings < 100:  # skip if < $1/month savings
                 continue
+
+            cluster_details.append({
+                "size": len(cluster),
+                "similarity": round(avg_similarity, 3),
+                "monthly_cost_cents": int(monthly_cost * 100),
+                "representative_prompt": prompts[cluster[0]][:200],
+                "cache_strategy": cache_strategy,
+            })
 
             recommendations.append({
                 "type": RecommendationType.SEMANTIC_CACHING.value,
@@ -1842,7 +1926,9 @@ class RecommendationEngine:
                     "models": models_used,
                     "is_time_sensitive": is_time_sensitive,
                     "cache_hit_rate": cache_hit_rate,
+                    "cache_strategy": cache_strategy,
                     "sample_prompt_preview": prompts[cluster[0]][:100],
+                    "clusters": cluster_details,
                 },
                 "implementation_difficulty": "medium",
             })

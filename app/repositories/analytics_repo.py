@@ -713,3 +713,49 @@ class AnalyticsRepository:
             "avg_requests_per_run": float(row[4]) if row[4] else 0.0,
             "total_cost_cents": int(row[5]) if row[5] else 0,
         }
+
+    async def get_tts_breakdown(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+    ) -> list[dict[str, Any]]:
+        """Get TTS usage breakdown by provider, model, and voice_id."""
+        query = """
+        SELECT
+            provider,
+            model,
+            voice_id,
+            sum(input_characters)                       AS total_chars,
+            count()                                     AS request_count,
+            sum(total_cost_cents)                       AS total_cost_cents,
+            round(sum(input_characters) / 150, 0)       AS estimated_audio_seconds
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND date >= {start_date:Date}
+          AND date <= {end_date:Date}
+          AND input_characters > 0
+        GROUP BY provider, model, voice_id
+        ORDER BY total_cost_cents DESC
+        """
+        result = execute_query(
+            query,
+            {
+                "workspace_id": workspace_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        )
+        rows = []
+        for row in result.result_rows:
+            provider, model, voice_id, total_chars, request_count, total_cost_cents, estimated_audio_seconds = row
+            rows.append({
+                "provider": provider,
+                "model": model,
+                "voice_id": voice_id or "",
+                "total_chars": int(total_chars),
+                "request_count": int(request_count),
+                "total_cost_cents": int(total_cost_cents),
+                "estimated_audio_seconds": int(estimated_audio_seconds),
+            })
+        return rows
