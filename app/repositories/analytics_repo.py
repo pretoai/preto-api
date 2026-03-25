@@ -128,7 +128,7 @@ class AnalyticsRepository:
         """Get daily cost breakdown."""
         query = """
         SELECT
-            date,
+            `date`,
             sum(total_cost_cents) as cost_cents,
             count() as request_count
         FROM llm_requests
@@ -251,7 +251,7 @@ class AnalyticsRepository:
         """Get usage trend by model over time."""
         query = """
         SELECT
-            date,
+            `date`,
             provider,
             model,
             sum(total_cost_cents) as cost_cents,
