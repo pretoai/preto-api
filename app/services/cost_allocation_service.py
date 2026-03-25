@@ -221,8 +221,8 @@ class CostAllocationService:
         WHERE workspace_id = {workspace_id:UInt32}
           AND toYear(timestamp) = {year:UInt32}
           AND toMonth(timestamp) = {month:UInt32}
-        GROUP BY `date`, feature, end_user_id, environment, model
-        ORDER BY `date`
+        GROUP BY toDate(timestamp), feature, end_user_id, environment, model
+        ORDER BY toDate(timestamp)
         """
 
         result = ch_client.query(

@@ -174,8 +174,8 @@ async def get_workspace_cost_history(workspace_id: int, days: int = 90) -> dict:
     FROM llm_requests
     WHERE workspace_id = {workspace_id:UInt32}
       AND timestamp >= now() - INTERVAL {days:UInt32} DAY
-    GROUP BY `date`
-    ORDER BY `date`
+    GROUP BY toDate(timestamp)
+    ORDER BY toDate(timestamp)
     """
 
     result = ch_client.query(query, parameters={"workspace_id": workspace_id, "days": days})

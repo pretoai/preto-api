@@ -26,8 +26,8 @@ class AnalyticsRepository:
         SELECT sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
         """
 
         result = execute_query(
@@ -52,8 +52,8 @@ class AnalyticsRepository:
         SELECT count() as total_requests
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
         """
 
         result = execute_query(
@@ -78,8 +78,8 @@ class AnalyticsRepository:
         SELECT sum(total_tokens) as total_tokens
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
         """
 
         result = execute_query(
@@ -104,8 +104,8 @@ class AnalyticsRepository:
         SELECT if(isNaN(avg(latency_ms)), 0.0, avg(latency_ms)) as avg_latency
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
         """
 
         result = execute_query(
@@ -128,15 +128,15 @@ class AnalyticsRepository:
         """Get daily cost breakdown."""
         query = """
         SELECT
-            `date`,
+            toDate(timestamp) AS date,
             sum(total_cost_cents) as cost_cents,
             count() as request_count
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
-        GROUP BY `date`
-        ORDER BY `date`
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
+        GROUP BY toDate(timestamp)
+        ORDER BY toDate(timestamp)
         """
 
         result = execute_query(
@@ -173,8 +173,8 @@ class AnalyticsRepository:
             sum(total_tokens) as total_tokens
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
         GROUP BY provider, model
         ORDER BY cost_cents DESC
         LIMIT 20
@@ -215,8 +215,8 @@ class AnalyticsRepository:
             sum(total_tokens) as total_tokens
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
         GROUP BY provider
         ORDER BY cost_cents DESC
         """
@@ -251,7 +251,7 @@ class AnalyticsRepository:
         """Get usage trend by model over time."""
         query = """
         SELECT
-            `date`,
+            toDate(timestamp) AS date,
             provider,
             model,
             sum(total_cost_cents) as cost_cents,
@@ -259,10 +259,10 @@ class AnalyticsRepository:
             sum(total_tokens) as total_tokens
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
-        GROUP BY `date`, provider, model
-        ORDER BY `date`, cost_cents DESC
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
+        GROUP BY toDate(timestamp), provider, model
+        ORDER BY toDate(timestamp), cost_cents DESC
         """
 
         result = execute_query(
@@ -301,8 +301,8 @@ class AnalyticsRepository:
             sum(total_tokens) as total_tokens
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
         GROUP BY feature
         ORDER BY cost_cents DESC
         """
@@ -341,8 +341,8 @@ class AnalyticsRepository:
             sum(total_tokens) as total_tokens
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND end_user_id != ''
         GROUP BY end_user_id
         ORDER BY cost_cents DESC
@@ -383,8 +383,8 @@ class AnalyticsRepository:
             sum(total_tokens) as total_tokens
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND environment != ''
         GROUP BY environment
         ORDER BY cost_cents DESC
@@ -424,8 +424,8 @@ class AnalyticsRepository:
             if(isNaN(avg(latency_ms)), 0.0, avg(latency_ms)) as avg_latency
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
         GROUP BY hour
         ORDER BY hour
         """
@@ -521,8 +521,8 @@ class AnalyticsRepository:
         SELECT count(DISTINCT agent_run_id) as total
         FROM llm_requests
         WHERE workspace_id = {{workspace_id:UInt32}}
-          AND `date` >= {{start_date:Date}}
-          AND `date` <= {{end_date:Date}}
+          AND toDate(timestamp) >= {{start_date:Date}}
+          AND toDate(timestamp) <= {{end_date:Date}}
           AND agent_run_id IS NOT NULL AND agent_run_id != ''
           {feature_filter.replace('feature_tag', 'feature')}
         """
@@ -543,8 +543,8 @@ class AnalyticsRepository:
             any(feature) as feature_tag
         FROM llm_requests
         WHERE workspace_id = {{workspace_id:UInt32}}
-          AND `date` >= {{start_date:Date}}
-          AND `date` <= {{end_date:Date}}
+          AND toDate(timestamp) >= {{start_date:Date}}
+          AND toDate(timestamp) <= {{end_date:Date}}
           AND agent_run_id IS NOT NULL AND agent_run_id != ''
           {feature_filter.replace('feature_tag', 'feature')}
         GROUP BY agent_run_id
@@ -685,8 +685,8 @@ class AnalyticsRepository:
                 count() as run_requests
             FROM llm_requests
             WHERE workspace_id = {{workspace_id:UInt32}}
-              AND `date` >= {{start_date:Date}}
-              AND `date` <= {{end_date:Date}}
+              AND toDate(timestamp) >= {{start_date:Date}}
+              AND toDate(timestamp) <= {{end_date:Date}}
               AND agent_run_id IS NOT NULL AND agent_run_id != ''
               {feature_filter}
             GROUP BY agent_run_id
@@ -732,8 +732,8 @@ class AnalyticsRepository:
             round(sum(input_characters) / 150, 0)       AS estimated_audio_seconds
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND input_characters > 0
         GROUP BY provider, model, voice_id
         ORDER BY total_cost_cents DESC

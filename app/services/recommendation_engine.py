@@ -234,8 +234,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost_cents
         FROM llm_requests
         WHERE workspace_id = {{workspace_id:UInt32}}
-          AND `date` >= {{start_date:Date}}
-          AND `date` <= {{end_date:Date}}
+          AND toDate(timestamp) >= {{start_date:Date}}
+          AND toDate(timestamp) <= {{end_date:Date}}
           AND status = 200
           AND total_tokens < 500
           AND ({model_filter})
@@ -338,8 +338,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost_cents
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND prompt_hash != ''
         GROUP BY prompt_hash
         HAVING repetition_count > 5
@@ -417,8 +417,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost_cents
         FROM llm_requests
         WHERE workspace_id = {{workspace_id:UInt32}}
-          AND `date` >= {{start_date:Date}}
-          AND `date` <= {{end_date:Date}}
+          AND toDate(timestamp) >= {{start_date:Date}}
+          AND toDate(timestamp) <= {{end_date:Date}}
           AND ({model_filter})
         GROUP BY model
         HAVING request_count >= 10
@@ -509,8 +509,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost_cents
         FROM llm_requests
         WHERE workspace_id = {{workspace_id:UInt32}}
-          AND `date` >= {{start_date:Date}}
-          AND `date` <= {{end_date:Date}}
+          AND toDate(timestamp) >= {{start_date:Date}}
+          AND toDate(timestamp) <= {{end_date:Date}}
           AND prompt_tokens > 2000
           AND completion_tokens < 500
           AND ({model_filter})
@@ -582,8 +582,8 @@ class RecommendationEngine:
             count() as count_429
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND status = 429
         GROUP BY provider
         HAVING count_429 >= 10
@@ -663,8 +663,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
         GROUP BY model
         HAVING retry_requests > 10 AND retry_requests / total_requests > 0.1
         """
@@ -729,8 +729,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND status = 200
           AND completion_tokens > 0
         GROUP BY model
@@ -795,8 +795,8 @@ class RecommendationEngine:
             count() as request_count
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND status = 200
         GROUP BY hour
         ORDER BY hour
@@ -835,8 +835,8 @@ class RecommendationEngine:
         SELECT sum(total_cost_cents)
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND status = 200
         """
         cost_result = execute_query(
@@ -896,8 +896,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {{workspace_id:UInt32}}
-          AND `date` >= {{start_date:Date}}
-          AND `date` <= {{end_date:Date}}
+          AND toDate(timestamp) >= {{start_date:Date}}
+          AND toDate(timestamp) <= {{end_date:Date}}
           AND ({model_filter})
         GROUP BY model
         HAVING request_count >= 5
@@ -971,8 +971,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {{workspace_id:UInt32}}
-          AND `date` >= {{start_date:Date}}
-          AND `date` <= {{end_date:Date}}
+          AND toDate(timestamp) >= {{start_date:Date}}
+          AND toDate(timestamp) <= {{end_date:Date}}
           AND status = 200
           AND ({model_filter})
         GROUP BY model
@@ -1055,8 +1055,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND status = 200
           AND is_streaming = 1
         GROUP BY model
@@ -1165,8 +1165,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {{workspace_id:UInt32}}
-          AND `date` >= {{start_date:Date}}
-          AND `date` <= {{end_date:Date}}
+          AND toDate(timestamp) >= {{start_date:Date}}
+          AND toDate(timestamp) <= {{end_date:Date}}
           AND status = 200
           AND ({model_filter})
         GROUP BY provider, model
@@ -1268,8 +1268,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND prompt_hash != ''
           AND status = 200
         GROUP BY prompt_hash
@@ -1356,8 +1356,8 @@ class RecommendationEngine:
             avg(prompt_tokens) as avg_input_tokens
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND startsWith(model, 'text-embedding-3-large')
         GROUP BY model
         HAVING request_count >= 10
@@ -1430,8 +1430,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND context_utilization_pct IS NOT NULL
           AND context_utilization_pct > 80
           AND completion_tokens < 100
@@ -1506,8 +1506,8 @@ class RecommendationEngine:
             sum(total_cost_cents) as total_cost
         FROM llm_requests
         WHERE workspace_id = {{workspace_id:UInt32}}
-          AND `date` >= {{start_date:Date}}
-          AND `date` <= {{end_date:Date}}
+          AND toDate(timestamp) >= {{start_date:Date}}
+          AND toDate(timestamp) <= {{end_date:Date}}
           AND input_characters > 0
           AND ({model_filter})
         GROUP BY model
@@ -1602,8 +1602,8 @@ class RecommendationEngine:
             avg(input_characters) as avg_chars
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
-          AND `date` >= {start_date:Date}
-          AND `date` <= {end_date:Date}
+          AND toDate(timestamp) >= {start_date:Date}
+          AND toDate(timestamp) <= {end_date:Date}
           AND input_characters > 0
           AND prompt_hash != ''
           AND status < 400
@@ -1673,8 +1673,8 @@ class RecommendationEngine:
                 sum(total_cost_cents) as run_cost
             FROM llm_requests
             WHERE workspace_id = {workspace_id:UInt32}
-              AND `date` >= {start_date:Date}
-              AND `date` <= {end_date:Date}
+              AND toDate(timestamp) >= {start_date:Date}
+              AND toDate(timestamp) <= {end_date:Date}
               AND agent_run_id IS NOT NULL AND agent_run_id != ''
             GROUP BY agent_run_id
         ) AS runs
@@ -1689,8 +1689,8 @@ class RecommendationEngine:
                     sum(total_cost_cents) as run_cost
                 FROM llm_requests
                 WHERE workspace_id = {workspace_id:UInt32}
-                  AND `date` >= {start_date:Date}
-                  AND `date` <= {end_date:Date}
+                  AND toDate(timestamp) >= {start_date:Date}
+                  AND toDate(timestamp) <= {end_date:Date}
                   AND agent_run_id IS NOT NULL AND agent_run_id != ''
                 GROUP BY agent_run_id
             )

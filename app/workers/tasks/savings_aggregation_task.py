@@ -46,7 +46,7 @@ async def _aggregate_savings() -> dict:
                 count() as routed_requests
             FROM llm_requests
             WHERE workspace_id = {workspace_id:UInt32}
-              AND `date` = {target_date:Date}
+              AND toDate(timestamp) = {target_date:Date}
               AND routing_applied = true
               AND status < 400
             """
