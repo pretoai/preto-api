@@ -1,5 +1,6 @@
-"""Email service for sending emails via SMTP or SendGrid."""
+"""Email service for sending emails via SendGrid."""
 
+import asyncio
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -67,7 +68,8 @@ class EmailService:
             if text_body:
                 mail.add_content(Content("text/plain", text_body))
 
-            response = sg.send(mail)
+            loop = asyncio.get_event_loop()
+            response = await loop.run_in_executor(None, sg.send, mail)
             print(f"[EMAIL] Sent via SendGrid to {to_email}: {subject} (status={response.status_code})")
 
         except Exception as e:

@@ -100,7 +100,7 @@ class Settings(BaseSettings):
     github_redirect_uri: str = ""
 
     # Email Service
-    email_provider: Literal["smtp", "sendgrid", "mailgun"] = "smtp"
+    email_provider: Literal["smtp", "sendgrid", "mailgun"] = "sendgrid"
     email_from_address: str = "noreply@preto.ai"
     email_from_name: str = "Preto.ai"
 
