@@ -1809,7 +1809,7 @@ class RecommendationEngine:
             ORDER BY cnt DESC
             LIMIT {max_prompts:Int32}
             """,
-            params={
+            {
                 "workspace_id": workspace_id,
                 "start_date": start_date,
                 "end_date": end_date,

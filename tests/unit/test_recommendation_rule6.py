@@ -13,8 +13,30 @@ def engine():
     return RecommendationEngine()
 
 
+def _mock_log_prompts_enabled():
+    """Return a context manager that mocks the SQLAlchemy log_prompts check to True."""
+    mock_conn = AsyncMock()
+    mock_conn.__aenter__ = AsyncMock(return_value=mock_conn)
+    mock_conn.__aexit__ = AsyncMock(return_value=None)
+    mock_result = MagicMock()
+    mock_result.scalar_one_or_none.return_value = True
+    mock_conn.execute = AsyncMock(return_value=mock_result)
+
+    mock_engine_instance = MagicMock()
+    mock_engine_instance.connect.return_value = mock_conn
+    mock_engine_instance.dispose = AsyncMock()
+
+    return patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_engine_instance)
+
+
 class TestDetectSemanticClustering:
     """Tests for Rule 6: detect_semantic_clustering using TF-IDF cosine similarity."""
+
+    @pytest.fixture(autouse=True)
+    def mock_log_prompts_gate(self):
+        """Mock the PostgreSQL log_prompts check so unit tests bypass the gate (returns True)."""
+        with _mock_log_prompts_enabled():
+            yield
 
     @patch("app.services.recommendation_engine.execute_query", new_callable=AsyncMock)
     async def test_returns_empty_when_too_few_prompts(self, mock_query, engine):
