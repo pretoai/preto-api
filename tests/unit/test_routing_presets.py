@@ -14,7 +14,7 @@ class TestRoutingPresetsDefinitions:
     """Tests for preset definitions."""
 
     def test_three_presets_defined(self):
-        assert len(ROUTING_PRESETS) == 3
+        assert len(ROUTING_PRESETS) == 4
 
     def test_preset_ids_unique(self):
         ids = [p["id"] for p in ROUTING_PRESETS]
@@ -77,13 +77,13 @@ class TestPresetApplicability:
 
     def test_multiple_presets_can_be_applicable(self):
         """Multiple presets can be applicable simultaneously."""
-        active_features = {"draft", "support", "template"}
+        active_features = {"draft", "support", "template", "code"}
         applicable_count = 0
         for preset in ROUTING_PRESETS:
             matching = [f for f in preset["feature_tags"] if f in active_features]
             if matching:
                 applicable_count += 1
-        assert applicable_count == 3  # all three match
+        assert applicable_count == 4  # all four match
 
 
 class TestPresetResponseModels:
@@ -136,7 +136,7 @@ class TestApplyPresetLogic:
 
     def test_preset_lookup_by_id(self):
         """Should find preset by its ID."""
-        for expected_id in ["sales-ai-draft-research", "fintech-template-analysis", "support-ai-simple-qa"]:
+        for expected_id in ["sales-ai-draft-research", "fintech-template-analysis", "support-ai-simple-qa", "code-ai-short-snippets"]:
             preset = next((p for p in ROUTING_PRESETS if p["id"] == expected_id), None)
             assert preset is not None
             assert preset["id"] == expected_id
