@@ -81,7 +81,7 @@ class RecommendationService:
             rec_data["workspace_id"] = workspace_id
 
             # Strip engine-internal fields not present on the DB model
-            for _internal in ("is_ml_enhanced", "feature_tags", "rules"):
+            for _internal in ("is_ml_enhanced", "composite_score", "feature_tags", "rules"):
                 rec_data.pop(_internal, None)
 
             recommendation = await self.recommendation_repo.create(**rec_data)
