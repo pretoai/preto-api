@@ -135,8 +135,8 @@ class AnalyticsRepository:
         WHERE workspace_id = {workspace_id:UInt32}
           AND `date` >= {start_date:Date}
           AND `date` <= {end_date:Date}
-        GROUP BY date
-        ORDER BY date
+        GROUP BY `date`
+        ORDER BY `date`
         """
 
         result = execute_query(
@@ -261,8 +261,8 @@ class AnalyticsRepository:
         WHERE workspace_id = {workspace_id:UInt32}
           AND `date` >= {start_date:Date}
           AND `date` <= {end_date:Date}
-        GROUP BY date, provider, model
-        ORDER BY date, cost_cents DESC
+        GROUP BY `date`, provider, model
+        ORDER BY `date`, cost_cents DESC
         """
 
         result = execute_query(
