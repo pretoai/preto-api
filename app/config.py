@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -167,6 +167,17 @@ class Settings(BaseSettings):
 
     # Pricing config
     pricing_yaml_path: str = "../preto-proxy/configs/pricing.yaml"
+
+    @model_validator(mode="after")
+    def derive_celery_urls_from_redis(self) -> "Settings":
+        """Derive Celery broker/backend from redis_url when still at localhost defaults."""
+        if self.redis_url != "redis://localhost:6379/0":
+            base = self.redis_url.rsplit("/", 1)[0]
+            if self.celery_broker_url == "redis://localhost:6379/1":
+                self.celery_broker_url = f"{base}/1"
+            if self.celery_result_backend == "redis://localhost:6379/2":
+                self.celery_result_backend = f"{base}/2"
+        return self
 
     @property
     def is_production(self) -> bool:
