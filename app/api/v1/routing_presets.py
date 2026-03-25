@@ -134,7 +134,7 @@ async def list_routing_presets(
     SELECT DISTINCT feature
     FROM llm_requests
     WHERE workspace_id = {workspace_id:UInt32}
-      AND date >= {start_date:Date}
+      AND `date` >= {start_date:Date}
       AND feature != ''
     """
     result = execute_query(
