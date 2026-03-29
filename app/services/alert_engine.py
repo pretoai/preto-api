@@ -35,7 +35,11 @@ class AlertEngine:
         Returns:
             Alert event data if threshold exceeded, None otherwise
         """
-        budget_cents = threshold_config["budget_cents"]
+        budget_cents = threshold_config.get("budget_cents") or threshold_config.get("threshold")
+        if not budget_cents:
+            raise ValueError(
+                f"threshold_config missing 'budget_cents' or 'threshold' key, got keys: {list(threshold_config.keys())}"
+            )
         period = threshold_config.get("period", "monthly")
 
         # Calculate date range
@@ -108,7 +112,11 @@ class AlertEngine:
             Alert event data if threshold exceeded, None otherwise
         """
         model = threshold_config["model"]
-        budget_cents = threshold_config["budget_cents"]
+        budget_cents = threshold_config.get("budget_cents") or threshold_config.get("threshold")
+        if not budget_cents:
+            raise ValueError(
+                f"threshold_config missing 'budget_cents' or 'threshold' key, got keys: {list(threshold_config.keys())}"
+            )
         period = threshold_config.get("period", "monthly")
 
         # Calculate date range

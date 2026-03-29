@@ -140,6 +140,10 @@ async def _check_budget_alerts() -> dict:
                                     "PagerDuty resolve failed for rule %s: %s", rule.id, e
                                 )
 
+            except ValueError as e:
+                logger.warning(
+                    "Skipping alert rule %s (bad config): %s", rule.id, e
+                )
             except Exception as e:
                 logger.error("Error evaluating alert rule %s: %s", rule.id, e)
 
