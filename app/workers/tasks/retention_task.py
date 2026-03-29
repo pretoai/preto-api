@@ -3,6 +3,8 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import text
+
 from app.config import settings
 from app.core.clickhouse import get_clickhouse_client
 from app.workers.celery_app import celery_app
@@ -43,11 +45,11 @@ async def _cleanup_old_data() -> dict:
         # Delete expired invites (older than 30 days)
         invite_cutoff = datetime.now(UTC) - timedelta(days=30)
         result = await db.execute(
-            """
-            DELETE FROM invites
-            WHERE expires_at < %(cutoff)s
-              AND status != 'accepted'
-            """,
+            text(
+                "DELETE FROM invites"
+                " WHERE expires_at < :cutoff"
+                " AND status != 'accepted'"
+            ),
             {"cutoff": invite_cutoff},
         )
         expired_invites_deleted = result.rowcount
@@ -55,17 +57,17 @@ async def _cleanup_old_data() -> dict:
         # Keep only last 1000 alert events per workspace
         # (This is a simplified version; in production, use window functions)
         result = await db.execute(
-            """
-            DELETE FROM alert_events
-            WHERE id IN (
-                SELECT id FROM (
-                    SELECT id,
-                           ROW_NUMBER() OVER (PARTITION BY workspace_id ORDER BY created_at DESC) as rn
-                    FROM alert_events
-                ) subq
-                WHERE rn > 1000
+            text(
+                "DELETE FROM alert_events"
+                " WHERE id IN ("
+                "   SELECT id FROM ("
+                "     SELECT id,"
+                "            ROW_NUMBER() OVER (PARTITION BY workspace_id ORDER BY created_at DESC) as rn"
+                "     FROM alert_events"
+                "   ) subq"
+                "   WHERE rn > 1000"
+                " )"
             )
-            """
         )
         old_alerts_deleted = result.rowcount
 

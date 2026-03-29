@@ -41,8 +41,8 @@ class Settings(BaseSettings):
 
     # PostgreSQL
     database_url: str
-    database_pool_size: int = 20
-    database_max_overflow: int = 10
+    database_pool_size: int = 10
+    database_max_overflow: int = 5
     database_echo: bool = False
 
     @field_validator("database_url")

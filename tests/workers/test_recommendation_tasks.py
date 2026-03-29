@@ -5,6 +5,7 @@ Tests call _detect_recommendations() directly (skipping Celery broker).
 ClickHouse client and DB engine are mocked.
 """
 
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -126,26 +127,19 @@ async def test_detect_rate_limit_waste_no_fire(db_session: AsyncSession) -> None
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_process_single_workspace_function() -> None:
-    """_process_single_workspace processes one workspace and returns stats.
-
-    RecommendationService is lazily imported inside the function, so patch at source.
-    create_async_engine is module-level, patch directly on the task module.
-    """
+    """_process_single_workspace processes one workspace and returns stats."""
     from app.workers.tasks.recommendation_task import _process_single_workspace
 
     mock_db = AsyncMock()
-    mock_session_factory = MagicMock()
-    mock_session_factory.return_value.__aenter__ = AsyncMock(return_value=mock_db)
-    mock_session_factory.return_value.__aexit__ = AsyncMock(return_value=None)
-
-    mock_engine = MagicMock()
-    mock_engine.dispose = AsyncMock()
 
     mock_service = MagicMock()
     mock_service.generate_recommendations_for_workspace = AsyncMock(return_value=[1, 2])
 
-    with patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_engine), \
-         patch("sqlalchemy.orm.sessionmaker", return_value=mock_session_factory), \
+    @asynccontextmanager
+    async def _fake_worker_session():
+        yield mock_db
+
+    with patch("app.workers.db.worker_session", _fake_worker_session), \
          patch("app.core.redis.get_cache", new_callable=AsyncMock, return_value=None), \
          patch("app.core.redis.set_cache", new_callable=AsyncMock), \
          patch("app.services.recommendation_service.RecommendationService", return_value=mock_service):
@@ -164,23 +158,18 @@ async def test_process_single_workspace_reraises_on_error() -> None:
     from app.workers.tasks.recommendation_task import _process_single_workspace
 
     mock_db = AsyncMock()
-    mock_session_factory = MagicMock()
-    mock_session_factory.return_value.__aenter__ = AsyncMock(return_value=mock_db)
-    mock_session_factory.return_value.__aexit__ = AsyncMock(return_value=None)
-
-    mock_engine = MagicMock()
-    mock_engine.dispose = AsyncMock()
 
     mock_service = MagicMock()
     mock_service.generate_recommendations_for_workspace = AsyncMock(
         side_effect=RuntimeError("ClickHouse unavailable")
     )
 
-    with patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_engine), \
-         patch("sqlalchemy.orm.sessionmaker", return_value=mock_session_factory), \
+    @asynccontextmanager
+    async def _fake_worker_session():
+        yield mock_db
+
+    with patch("app.workers.db.worker_session", _fake_worker_session), \
          patch("app.core.redis.get_cache", new_callable=AsyncMock, return_value=None), \
          patch("app.services.recommendation_service.RecommendationService", return_value=mock_service):
         with pytest.raises(RuntimeError, match="ClickHouse unavailable"):
             await _process_single_workspace(workspace_id=42)
-
-    mock_engine.dispose.assert_awaited_once()

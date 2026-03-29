@@ -2,7 +2,7 @@
 Worker tests for Celery data retention / cleanup task.
 
 Tests call _cleanup_old_data() directly (skipping Celery broker).
-ClickHouse client and PostgreSQL engine are mocked to prevent real DB connections.
+ClickHouse client and PostgreSQL session are mocked to prevent real DB connections.
 
 Covers:
 - cleanup_old_data_task runs without error
@@ -14,6 +14,7 @@ Covers:
 - Correct cutoff date is used based on data_retention_days setting
 """
 
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -31,6 +32,20 @@ def make_pg_result(rowcount: int = 0) -> MagicMock:
     return result
 
 
+def _make_mock_session(side_effects: list[MagicMock]) -> AsyncMock:
+    """Build a mock AsyncSession with execute side_effects."""
+    mock_db = AsyncMock()
+    mock_db.execute = AsyncMock(side_effect=side_effects)
+    mock_db.commit = AsyncMock()
+    return mock_db
+
+
+@asynccontextmanager
+async def _fake_worker_session_factory(mock_db: AsyncMock):
+    """Create a fake worker_session context manager yielding mock_db."""
+    yield mock_db
+
+
 # ---------------------------------------------------------------------------
 # TC-WRK-RET-001: cleanup_old_data_task returns expected stats dict
 # ---------------------------------------------------------------------------
@@ -45,25 +60,21 @@ async def test_cleanup_old_data_returns_stats() -> None:
     mock_ch = MagicMock()
     mock_ch.execute.return_value = None
 
-    mock_conn = AsyncMock()
-    mock_conn.execute = AsyncMock(
-        side_effect=[
-            make_pg_result(rowcount=5),   # expired invites
-            make_pg_result(rowcount=120), # old alert events
-        ]
-    )
+    mock_db = _make_mock_session([
+        make_pg_result(rowcount=5),   # expired invites
+        make_pg_result(rowcount=120), # old alert events
+    ])
 
-    mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-    mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=None)
-    mock_engine.dispose = AsyncMock()
+    @asynccontextmanager
+    async def fake_session():
+        yield mock_db
 
     with patch(
         "app.workers.tasks.retention_task.get_clickhouse_client",
         return_value=mock_ch,
     ), patch(
-        "sqlalchemy.ext.asyncio.create_async_engine",
-        return_value=mock_engine,
+        "app.workers.tasks.retention_task.worker_session",
+        fake_session,
     ):
         result = await _cleanup_old_data()
 
@@ -88,25 +99,18 @@ async def test_cleanup_calls_clickhouse_delete() -> None:
     mock_ch = MagicMock()
     mock_ch.execute.return_value = None
 
-    mock_conn = AsyncMock()
-    mock_conn.execute = AsyncMock(
-        side_effect=[
-            make_pg_result(0),
-            make_pg_result(0),
-        ]
-    )
+    mock_db = _make_mock_session([make_pg_result(0), make_pg_result(0)])
 
-    mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-    mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=None)
-    mock_engine.dispose = AsyncMock()
+    @asynccontextmanager
+    async def fake_session():
+        yield mock_db
 
     with patch(
         "app.workers.tasks.retention_task.get_clickhouse_client",
         return_value=mock_ch,
     ), patch(
-        "sqlalchemy.ext.asyncio.create_async_engine",
-        return_value=mock_engine,
+        "app.workers.tasks.retention_task.worker_session",
+        fake_session,
     ):
         await _cleanup_old_data()
 
@@ -133,25 +137,21 @@ async def test_cleanup_deletes_expired_invites() -> None:
     mock_ch = MagicMock()
     mock_ch.execute.return_value = None
 
-    mock_conn = AsyncMock()
-    mock_conn.execute = AsyncMock(
-        side_effect=[
-            make_pg_result(rowcount=3),  # invites deleted
-            make_pg_result(rowcount=0),  # alert events
-        ]
-    )
+    mock_db = _make_mock_session([
+        make_pg_result(rowcount=3),  # invites deleted
+        make_pg_result(rowcount=0),  # alert events
+    ])
 
-    mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-    mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=None)
-    mock_engine.dispose = AsyncMock()
+    @asynccontextmanager
+    async def fake_session():
+        yield mock_db
 
     with patch(
         "app.workers.tasks.retention_task.get_clickhouse_client",
         return_value=mock_ch,
     ), patch(
-        "sqlalchemy.ext.asyncio.create_async_engine",
-        return_value=mock_engine,
+        "app.workers.tasks.retention_task.worker_session",
+        fake_session,
     ):
         result = await _cleanup_old_data()
 
@@ -172,25 +172,21 @@ async def test_cleanup_prunes_old_alert_events() -> None:
     mock_ch = MagicMock()
     mock_ch.execute.return_value = None
 
-    mock_conn = AsyncMock()
-    mock_conn.execute = AsyncMock(
-        side_effect=[
-            make_pg_result(rowcount=0),   # invites
-            make_pg_result(rowcount=250), # alert events pruned
-        ]
-    )
+    mock_db = _make_mock_session([
+        make_pg_result(rowcount=0),   # invites
+        make_pg_result(rowcount=250), # alert events pruned
+    ])
 
-    mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-    mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=None)
-    mock_engine.dispose = AsyncMock()
+    @asynccontextmanager
+    async def fake_session():
+        yield mock_db
 
     with patch(
         "app.workers.tasks.retention_task.get_clickhouse_client",
         return_value=mock_ch,
     ), patch(
-        "sqlalchemy.ext.asyncio.create_async_engine",
-        return_value=mock_engine,
+        "app.workers.tasks.retention_task.worker_session",
+        fake_session,
     ):
         result = await _cleanup_old_data()
 
@@ -211,15 +207,11 @@ async def test_cleanup_processed_at_is_recent() -> None:
     mock_ch = MagicMock()
     mock_ch.execute.return_value = None
 
-    mock_conn = AsyncMock()
-    mock_conn.execute = AsyncMock(
-        side_effect=[make_pg_result(0), make_pg_result(0)]
-    )
+    mock_db = _make_mock_session([make_pg_result(0), make_pg_result(0)])
 
-    mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-    mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=None)
-    mock_engine.dispose = AsyncMock()
+    @asynccontextmanager
+    async def fake_session():
+        yield mock_db
 
     before = datetime.now(UTC)
 
@@ -227,8 +219,8 @@ async def test_cleanup_processed_at_is_recent() -> None:
         "app.workers.tasks.retention_task.get_clickhouse_client",
         return_value=mock_ch,
     ), patch(
-        "sqlalchemy.ext.asyncio.create_async_engine",
-        return_value=mock_engine,
+        "app.workers.tasks.retention_task.worker_session",
+        fake_session,
     ):
         result = await _cleanup_old_data()
 
@@ -254,22 +246,18 @@ async def test_cleanup_uses_retention_days_setting() -> None:
     mock_ch = MagicMock()
     mock_ch.execute.return_value = None
 
-    mock_conn = AsyncMock()
-    mock_conn.execute = AsyncMock(
-        side_effect=[make_pg_result(0), make_pg_result(0)]
-    )
+    mock_db = _make_mock_session([make_pg_result(0), make_pg_result(0)])
 
-    mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-    mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=None)
-    mock_engine.dispose = AsyncMock()
+    @asynccontextmanager
+    async def fake_session():
+        yield mock_db
 
     with patch(
         "app.workers.tasks.retention_task.get_clickhouse_client",
         return_value=mock_ch,
     ), patch(
-        "sqlalchemy.ext.asyncio.create_async_engine",
-        return_value=mock_engine,
+        "app.workers.tasks.retention_task.worker_session",
+        fake_session,
     ), patch(
         "app.workers.tasks.retention_task.settings",
         data_retention_days=30,
@@ -298,58 +286,54 @@ async def test_cleanup_propagates_clickhouse_error() -> None:
     mock_ch = MagicMock()
     mock_ch.execute.side_effect = RuntimeError("ClickHouse connection refused")
 
-    mock_conn = AsyncMock()
-    mock_conn.execute = AsyncMock(
-        side_effect=[make_pg_result(0), make_pg_result(0)]
-    )
+    mock_db = _make_mock_session([make_pg_result(0), make_pg_result(0)])
 
-    mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-    mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=None)
-    mock_engine.dispose = AsyncMock()
+    @asynccontextmanager
+    async def fake_session():
+        yield mock_db
 
     with patch(
         "app.workers.tasks.retention_task.get_clickhouse_client",
         return_value=mock_ch,
     ), patch(
-        "sqlalchemy.ext.asyncio.create_async_engine",
-        return_value=mock_engine,
+        "app.workers.tasks.retention_task.worker_session",
+        fake_session,
     ):
         with pytest.raises(RuntimeError, match="ClickHouse connection refused"):
             await _cleanup_old_data()
 
 
 # ---------------------------------------------------------------------------
-# TC-WRK-RET-008: Engine is always disposed even on success
+# TC-WRK-RET-008: worker_session is used (engine disposal is implicit)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_cleanup_disposes_engine() -> None:
-    """TC-WRK-RET-008: create_async_engine.dispose() is called after cleanup completes."""
+async def test_cleanup_uses_worker_session() -> None:
+    """TC-WRK-RET-008: worker_session context manager is used for DB access."""
     from app.workers.tasks.retention_task import _cleanup_old_data
 
     mock_ch = MagicMock()
     mock_ch.execute.return_value = None
 
-    mock_conn = AsyncMock()
-    mock_conn.execute = AsyncMock(
-        side_effect=[make_pg_result(0), make_pg_result(0)]
-    )
+    mock_db = _make_mock_session([make_pg_result(0), make_pg_result(0)])
+    session_entered = False
 
-    mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-    mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=None)
-    mock_engine.dispose = AsyncMock()
+    @asynccontextmanager
+    async def fake_session():
+        nonlocal session_entered
+        session_entered = True
+        yield mock_db
 
     with patch(
         "app.workers.tasks.retention_task.get_clickhouse_client",
         return_value=mock_ch,
     ), patch(
-        "sqlalchemy.ext.asyncio.create_async_engine",
-        return_value=mock_engine,
+        "app.workers.tasks.retention_task.worker_session",
+        fake_session,
     ):
         await _cleanup_old_data()
 
-    mock_engine.dispose.assert_awaited_once()
+    assert session_entered, "worker_session context manager should have been entered"
+    mock_db.commit.assert_awaited_once()
