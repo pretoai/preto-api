@@ -22,14 +22,12 @@ def semantic_clustering_task() -> dict:
 
 async def _semantic_clustering() -> dict:
     from sqlalchemy import select
-    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-    from sqlalchemy.orm import sessionmaker
 
-    from app.config import settings
     from app.core.redis import acquire_lock, release_lock
     from app.models.workspace import Workspace
     from app.repositories.recommendation_repo import RecommendationRepository
     from app.services.recommendation_engine import RecommendationEngine
+    from app.workers.db import worker_session
 
     # RC-02: Distributed lock
     lock_key = "lock:semantic_clustering_task"
@@ -37,14 +35,11 @@ async def _semantic_clustering() -> dict:
         logger.warning("semantic_clustering_task already running, skipping")
         return {"status": "skipped", "reason": "another instance is running"}
 
-    engine = create_async_engine(settings.database_url, echo=False)
-    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-
     total_recommendations = 0
     workspaces_processed = 0
 
     try:
-        async with async_session() as db:
+        async with worker_session() as db:
             result = await db.execute(
                 select(Workspace).where(Workspace.is_active == True)  # noqa: E712
             )
@@ -52,7 +47,7 @@ async def _semantic_clustering() -> dict:
 
         for workspace in workspaces:
             try:
-                async with async_session() as db:
+                async with worker_session() as db:
                     engine_svc = RecommendationEngine()
                     rec_repo = RecommendationRepository(db)
 
@@ -91,7 +86,6 @@ async def _semantic_clustering() -> dict:
                 )
     finally:
         await release_lock(lock_key)
-        await engine.dispose()
 
     return {
         "workspaces_processed": workspaces_processed,

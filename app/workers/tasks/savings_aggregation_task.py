@@ -13,22 +13,17 @@ def aggregate_savings_task() -> dict:
 
 
 async def _aggregate_savings() -> dict:
-    from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-    from sqlalchemy.orm import sessionmaker
     from sqlalchemy import select, and_
 
-    from app.config import settings
     from app.core.clickhouse import execute_query
     from app.models.savings import DailySavings
     from app.models.routing import RoutingConfig
-
-    engine = create_async_engine(settings.database_url, echo=False)
-    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    from app.workers.db import worker_session
 
     target_date = (datetime.utcnow() - timedelta(days=1)).date()
     processed = 0
 
-    async with async_session() as db:
+    async with worker_session() as db:
         # Get all workspaces with routing enabled
         result = await db.execute(
             select(RoutingConfig).where(RoutingConfig.enabled == True)  # noqa: E712
@@ -94,8 +89,6 @@ async def _aggregate_savings() -> dict:
                 pass  # ClickHouse unavailable - skip
 
         await db.commit()
-
-    await engine.dispose()
 
     return {
         "target_date": target_date.isoformat(),

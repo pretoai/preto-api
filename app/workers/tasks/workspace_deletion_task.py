@@ -3,10 +3,8 @@
 import asyncio
 from datetime import UTC, datetime
 
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from app.config import settings
 from app.workers.celery_app import celery_app
+from app.workers.db import worker_session
 
 
 @celery_app.task(name="app.workers.tasks.workspace_deletion_task.process_workspace_deletions_task")
@@ -36,14 +34,12 @@ async def _process_workspace_deletions() -> dict:
     from app.core.redis import get_redis
     from app.models.workspace import Workspace
 
-    # Create async engine
-    engine = create_async_engine(settings.database_url)
     deleted_workspaces = []
 
-    async with engine.begin() as conn:
+    async with worker_session() as db:
         # Get workspaces with expired grace periods
         now = datetime.now(UTC)
-        result = await conn.execute(
+        result = await db.execute(
             select(Workspace).where(
                 Workspace.deletion_scheduled_at.isnot(None),
                 Workspace.deletion_scheduled_at <= now,
@@ -63,7 +59,7 @@ async def _process_workspace_deletions() -> dict:
             )
 
             # Delete from PostgreSQL (cascade handles related records)
-            await conn.execute(
+            await db.execute(
                 "DELETE FROM workspaces WHERE id = %(workspace_id)s",
                 {"workspace_id": workspace_id},
             )
@@ -83,7 +79,7 @@ async def _process_workspace_deletions() -> dict:
                 }
             )
 
-    await engine.dispose()
+        await db.commit()
 
     # TODO: Send confirmation emails to workspace owners
     # Email template: workspace_deleted_confirmation.html

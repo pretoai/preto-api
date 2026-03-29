@@ -15,17 +15,14 @@ def dispatch_forecast_task() -> dict:
 async def _dispatch_forecast() -> dict:
     """Queue train_forecaster_task for every workspace."""
     from sqlalchemy import select
-    from sqlalchemy.ext.asyncio import create_async_engine
 
-    from app.config import settings
     from app.models.workspace import Workspace
+    from app.workers.db import worker_session
 
-    engine = create_async_engine(settings.database_url, echo=False)
     dispatched = 0
-    async with engine.connect() as conn:
-        result = await conn.execute(select(Workspace.id))
+    async with worker_session() as db:
+        result = await db.execute(select(Workspace.id))
         workspace_ids = [row[0] for row in result.all()]
-    await engine.dispose()
 
     for ws_id in workspace_ids:
         train_forecaster_task.delay(ws_id)
@@ -46,12 +43,11 @@ async def _train_forecaster(workspace_id: int) -> dict:
 
     import sqlalchemy as sa
     from sqlalchemy.dialects.postgresql import insert as pg_insert
-    from sqlalchemy.ext.asyncio import create_async_engine
 
-    from app.config import settings
     from app.models.cost_forecast import CostForecast
     from app.services.ml.forecaster import CostForecaster, InsufficientDataError, get_workspace_cost_history
     from app.services.ml.storage import ModelStorage
+    from app.workers.db import worker_session
 
     try:
         history = await get_workspace_cost_history(workspace_id, days=90)
@@ -84,15 +80,12 @@ async def _train_forecaster(workspace_id: int) -> dict:
             )
         ]
         if rows:
-            engine = create_async_engine(settings.database_url, echo=False)
-            try:
-                async with engine.begin() as conn:
-                    stmt = pg_insert(CostForecast).values(rows).on_conflict_do_nothing(
-                        constraint="uq_cost_forecast_ws_generated_date"
-                    )
-                    await conn.execute(stmt)
-            finally:
-                await engine.dispose()
+            async with worker_session() as db:
+                stmt = pg_insert(CostForecast).values(rows).on_conflict_do_nothing(
+                    constraint="uq_cost_forecast_ws_generated_date"
+                )
+                await db.execute(stmt)
+                await db.commit()
 
         return {
             "workspace_id": workspace_id,

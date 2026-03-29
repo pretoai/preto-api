@@ -3,11 +3,9 @@
 import asyncio
 from datetime import UTC, datetime
 
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from app.config import settings
 from app.core.clickhouse import get_clickhouse_client
 from app.workers.celery_app import celery_app
+from app.workers.db import worker_session
 
 
 @celery_app.task(name="app.workers.tasks.prompt_deletion_task.delete_disabled_prompts_task")
@@ -33,19 +31,14 @@ async def _delete_disabled_prompts() -> dict:
 
     from app.models.workspace import Workspace
 
-    # Create async engine
-    engine = create_async_engine(settings.database_url)
-
-    async with engine.begin() as conn:
+    async with worker_session() as db:
         # Get workspaces with logging disabled
-        result = await conn.execute(
+        result = await db.execute(
             select(Workspace).where(
                 (Workspace.log_prompts == False) | (Workspace.log_completions == False)  # noqa: E712
             )
         )
         workspaces = result.scalars().all()
-
-    await engine.dispose()
 
     # Delete from ClickHouse
     ch_client = get_clickhouse_client()

@@ -4,9 +4,7 @@ import asyncio
 from datetime import UTC, datetime
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.config import settings
 from app.workers.celery_app import celery_app
 
 
@@ -34,36 +32,32 @@ async def _dispatch_notification(alert_rule_id: int, alert_event_data: dict) -> 
     """Async implementation of notification dispatch."""
     from app.models.alert_rule import AlertRule
     from app.services.notification_dispatcher import NotificationDispatcher
+    from app.workers.db import worker_session
 
-    engine = create_async_engine(settings.database_url)
+    async with worker_session() as db:
+        result = await db.execute(
+            select(AlertRule).where(AlertRule.id == alert_rule_id)
+        )
+        rule = result.scalars().first()
 
-    try:
-        async with engine.begin() as conn:
-            result = await conn.execute(
-                select(AlertRule).where(AlertRule.id == alert_rule_id)
-            )
-            rule = result.scalars().first()
-
-            if rule is None:
-                return {
-                    "error": f"Alert rule {alert_rule_id} not found",
-                    "dispatched_at": datetime.now(UTC).isoformat(),
-                }
-
-            if not rule.is_active:
-                return {
-                    "skipped": True,
-                    "reason": "Alert rule is inactive",
-                    "dispatched_at": datetime.now(UTC).isoformat(),
-                }
-
-            dispatcher = NotificationDispatcher()
-            results = await dispatcher.dispatch(rule, alert_event_data)
-
+        if rule is None:
             return {
-                "alert_rule_id": alert_rule_id,
-                "results": results,
+                "error": f"Alert rule {alert_rule_id} not found",
                 "dispatched_at": datetime.now(UTC).isoformat(),
             }
-    finally:
-        await engine.dispose()
+
+        if not rule.is_active:
+            return {
+                "skipped": True,
+                "reason": "Alert rule is inactive",
+                "dispatched_at": datetime.now(UTC).isoformat(),
+            }
+
+        dispatcher = NotificationDispatcher()
+        results = await dispatcher.dispatch(rule, alert_event_data)
+
+        return {
+            "alert_rule_id": alert_rule_id,
+            "results": results,
+            "dispatched_at": datetime.now(UTC).isoformat(),
+        }

@@ -25,21 +25,16 @@ async def _cleanup_halted_subscriptions() -> dict:
     from datetime import timezone
 
     from sqlalchemy import select
-    from sqlalchemy.ext.asyncio import create_async_engine
-    from sqlalchemy.orm import sessionmaker
 
-    from app.config import settings
     from app.core.constants import PlanTier
     from app.models.subscription import Subscription
     from app.models.workspace import Workspace
-
-    engine = create_async_engine(settings.database_url)
-    async_session = sessionmaker(engine, class_=__import__("sqlalchemy.ext.asyncio", fromlist=["AsyncSession"]).AsyncSession, expire_on_commit=False)  # type: ignore[call-overload]
+    from app.workers.db import worker_session
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=7)
     affected: list[dict] = []
 
-    async with async_session() as session:
+    async with worker_session() as session:
         # Find subscriptions that have been halted for >7 days
         result = await session.execute(
             select(Subscription).where(
@@ -73,8 +68,6 @@ async def _cleanup_halted_subscriptions() -> dict:
             )
 
         await session.commit()
-
-    await engine.dispose()
 
     return {
         "workspaces_downgraded": len(affected),

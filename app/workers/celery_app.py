@@ -34,7 +34,7 @@ celery_app.conf.update(
     task_time_limit=600,  # 10 minutes hard limit
     task_soft_time_limit=300,  # 5 minutes soft limit
     worker_prefetch_multiplier=1,
-    worker_max_tasks_per_child=1000,
+    worker_max_tasks_per_child=50,
     task_acks_late=True,
     task_reject_on_worker_lost=True,
     result_expires=3600,  # 1 hour

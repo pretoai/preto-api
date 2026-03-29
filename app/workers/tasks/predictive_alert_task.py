@@ -21,21 +21,19 @@ async def _check_predictive_alerts() -> dict:
     """Async implementation."""
     import sqlalchemy as sa
     from sqlalchemy import and_, extract, func, select
-    from sqlalchemy.ext.asyncio import create_async_engine
 
-    from app.config import settings
     from app.core.constants import AlertType
     from app.models.alert_event import AlertEvent
     from app.models.workspace import Workspace
     from app.services.ml.forecaster import CostForecaster, InsufficientDataError, get_workspace_cost_history
+    from app.workers.db import worker_session
 
-    engine = create_async_engine(settings.database_url)
     fired = 0
     now = datetime.now(UTC)
 
-    async with engine.begin() as conn:
+    async with worker_session() as db:
         # Get workspaces with a budget cap set
-        result = await conn.execute(
+        result = await db.execute(
             select(Workspace).where(
                 Workspace.monthly_spend_cap.isnot(None),
                 Workspace.monthly_spend_cap > 0,
@@ -46,7 +44,7 @@ async def _check_predictive_alerts() -> dict:
         for ws in workspaces:
             try:
                 # Check if we already fired a predictive_budget alert this month
-                existing = await conn.execute(
+                existing = await db.execute(
                     select(func.count()).where(
                         and_(
                             AlertEvent.workspace_id == ws.id,
@@ -72,7 +70,7 @@ async def _check_predictive_alerts() -> dict:
                 budget_cap = ws.monthly_spend_cap
 
                 if projected_monthly > budget_cap:
-                    await conn.execute(
+                    await db.execute(
                         sa.insert(AlertEvent).values(
                             workspace_id=ws.id,
                             type=AlertType.PREDICTIVE_BUDGET.value,
@@ -94,5 +92,7 @@ async def _check_predictive_alerts() -> dict:
 
             except (InsufficientDataError, Exception):
                 continue
+
+        await db.commit()
 
     return {"fired": fired, "checked_at": now.isoformat()}

@@ -1,5 +1,6 @@
 """Redis connection and caching utilities."""
 
+import asyncio
 import json
 from typing import Any
 
@@ -8,18 +9,35 @@ from redis.asyncio import Redis
 
 from app.config import settings
 
-# Global Redis client
+# Global Redis client — scoped to the *running* event loop.
+# When Celery tasks call asyncio.run(), each invocation creates (and later
+# closes) its own event loop.  A Redis client created on loop A will fail with
+# "Event loop is closed" when reused on loop B.  We therefore track the loop
+# the client was created on and recreate the client when the loop changes.
 _redis_client: Redis | None = None
+_redis_loop: asyncio.AbstractEventLoop | None = None
 
 
 async def get_redis() -> Redis:
     """
     Get or create Redis client instance.
 
+    The client is automatically recreated when the running event loop differs
+    from the one the client was originally created on (common in Celery tasks
+    that use ``asyncio.run()``).
+
     Returns:
         Redis: Redis async client
     """
-    global _redis_client
+    global _redis_client, _redis_loop
+
+    loop = asyncio.get_running_loop()
+    if _redis_client is not None and (_redis_loop is None or _redis_loop.is_closed() or _redis_loop is not loop):
+        # Stale client — silently discard (the old loop is already closed so
+        # we cannot await close()).
+        _redis_client = None
+        _redis_loop = None
+
     if _redis_client is None:
         _redis_client = redis.from_url(
             settings.redis_url,
@@ -27,6 +45,8 @@ async def get_redis() -> Redis:
             decode_responses=True,
             max_connections=settings.redis_max_connections,
         )
+        _redis_loop = loop
+
     return _redis_client
 
 
@@ -150,7 +170,8 @@ async def release_lock(key: str) -> None:
 
 async def close_redis() -> None:
     """Close Redis connection."""
-    global _redis_client
+    global _redis_client, _redis_loop
     if _redis_client is not None:
         await _redis_client.close()
         _redis_client = None
+        _redis_loop = None

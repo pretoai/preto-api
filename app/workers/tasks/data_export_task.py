@@ -4,10 +4,8 @@ import asyncio
 import json
 from datetime import UTC, datetime
 
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from app.config import settings
 from app.workers.celery_app import celery_app
+from app.workers.db import worker_session
 
 
 @celery_app.task(name="app.workers.tasks.data_export_task.export_workspace_data_task")
@@ -51,17 +49,15 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
     from app.models.workspace import Workspace
     from app.models.workspace_member import WorkspaceMember
 
-    # Create async engine
-    engine = create_async_engine(settings.database_url)
     export_data = {
         "export_id": export_id,
         "exported_at": datetime.now(UTC).isoformat(),
         "workspace_id": workspace_id,
     }
 
-    async with engine.begin() as conn:
+    async with worker_session() as db:
         # Workspace metadata
-        result = await conn.execute(select(Workspace).where(Workspace.id == workspace_id))
+        result = await db.execute(select(Workspace).where(Workspace.id == workspace_id))
         workspace = result.scalar_one_or_none()
 
         if not workspace:
@@ -78,7 +74,7 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
         }
 
         # Team members
-        result = await conn.execute(
+        result = await db.execute(
             select(WorkspaceMember, User)
             .join(User, WorkspaceMember.user_id == User.id)
             .where(WorkspaceMember.workspace_id == workspace_id)
@@ -96,7 +92,7 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
         ]
 
         # API keys (hashes only, not decrypted)
-        result = await conn.execute(
+        result = await db.execute(
             select(PretoAPIKey).where(PretoAPIKey.workspace_id == workspace_id)
         )
         preto_keys = result.scalars().all()
@@ -113,7 +109,7 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
         ]
 
         # Provider keys (encrypted, not decrypted)
-        result = await conn.execute(
+        result = await db.execute(
             select(StoredProviderKey).where(StoredProviderKey.workspace_id == workspace_id)
         )
         provider_keys = result.scalars().all()
@@ -130,7 +126,7 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
         ]
 
         # Alert rules
-        result = await conn.execute(
+        result = await db.execute(
             select(AlertRule).where(AlertRule.workspace_id == workspace_id)
         )
         alert_rules = result.scalars().all()
@@ -148,7 +144,7 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
         ]
 
         # Alert events
-        result = await conn.execute(
+        result = await db.execute(
             select(AlertEvent).where(AlertEvent.workspace_id == workspace_id).limit(1000)
         )
         alert_events = result.scalars().all()
@@ -166,7 +162,7 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
         ]
 
         # Recommendations
-        result = await conn.execute(
+        result = await db.execute(
             select(Recommendation).where(Recommendation.workspace_id == workspace_id)
         )
         recommendations = result.scalars().all()
@@ -182,8 +178,6 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
             }
             for rec in recommendations
         ]
-
-    await engine.dispose()
 
     # Export ClickHouse data (if privacy allows)
     if workspace.log_prompts_and_completions:

@@ -13,21 +13,16 @@ def check_routing_quality_task() -> dict:
 
 
 async def _check_routing_quality() -> dict:
-    from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-    from sqlalchemy.orm import sessionmaker
     from sqlalchemy import select
 
-    from app.config import settings
     from app.core.clickhouse import execute_query
     from app.models.routing import RoutingConfig
-
-    engine = create_async_engine(settings.database_url, echo=False)
-    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    from app.workers.db import worker_session
 
     paused_count = 0
     checked_count = 0
 
-    async with async_session() as db:
+    async with worker_session() as db:
         # Get all enabled, non-dry-run routing configs
         result = await db.execute(
             select(RoutingConfig).where(
@@ -79,8 +74,6 @@ async def _check_routing_quality() -> dict:
 
             except Exception:
                 pass  # ClickHouse unavailable - skip
-
-    await engine.dispose()
 
     return {
         "checked": checked_count,

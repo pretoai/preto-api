@@ -8,12 +8,9 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import update
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from app.config import settings
 from app.core.clickhouse import get_clickhouse_client
 from app.workers.celery_app import celery_app
+from app.workers.db import worker_session
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +32,6 @@ def track_recommendation_savings_task() -> dict:
 async def _track_recommendation_savings() -> dict:
     """Async implementation of savings tracking."""
     from sqlalchemy import select
-    from sqlalchemy.ext.asyncio import AsyncSession
-    from sqlalchemy.orm import sessionmaker
 
     from app.core.redis import acquire_lock, release_lock
     from app.models.recommendation import Recommendation
@@ -50,13 +45,11 @@ async def _track_recommendation_savings() -> dict:
             "reason": "another instance is running",
         }
 
-    engine = create_async_engine(settings.database_url, echo=False)
-    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     tracked_count = 0
     skipped_count = 0
 
     try:
-        async with async_session() as db:
+        async with worker_session() as db:
             # RC-09: Row-level lock on implemented recs needing tracking
             result = await db.execute(
                 select(Recommendation)
@@ -90,7 +83,6 @@ async def _track_recommendation_savings() -> dict:
         logger.error("Error in savings tracking task: %s", e)
     finally:
         await release_lock(lock_key)
-        await engine.dispose()
 
     return {
         "recommendations_tracked": tracked_count,

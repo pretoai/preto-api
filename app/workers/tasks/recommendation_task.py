@@ -50,12 +50,10 @@ def detect_recommendations_for_workspace(self, workspace_id: int) -> dict:
 async def _dispatch_workspace_tasks() -> dict:
     """Acquire lock, gather active workspaces, fan out subtasks."""
     from sqlalchemy import select
-    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-    from sqlalchemy.orm import sessionmaker
 
-    from app.config import settings
     from app.core.redis import acquire_lock, release_lock
     from app.models.workspace import Workspace
+    from app.workers.db import worker_session
 
     # RC-02: Acquire distributed lock to prevent overlapping runs
     lock_key = "lock:recommendation_task"
@@ -68,16 +66,11 @@ async def _dispatch_workspace_tasks() -> dict:
         }
 
     try:
-        engine = create_async_engine(settings.database_url, echo=False)
-        async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-
-        async with async_session() as db:
+        async with worker_session() as db:
             result = await db.execute(
                 select(Workspace.id).where(Workspace.is_active == True)  # noqa: E712
             )
             workspace_ids = [row[0] for row in result.all()]
-
-        await engine.dispose()
 
         # RC-08: Fan out per-workspace subtasks
         for wid in workspace_ids:
@@ -95,14 +88,9 @@ async def _dispatch_workspace_tasks() -> dict:
 
 async def _process_single_workspace(workspace_id: int) -> dict:
     """Process recommendations for a single workspace in its own session."""
-    from sqlalchemy import func, select
-    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-    from sqlalchemy.orm import sessionmaker
-
-    from app.config import settings
-    from app.core.constants import RecommendationStatus
     from app.core.redis import get_cache, set_cache
     from app.services.recommendation_service import RecommendationService
+    from app.workers.db import worker_session
 
     # RC-12: Idempotency guard — skip if already processed today
     today = datetime.now(UTC).strftime("%Y-%m-%d")
@@ -115,11 +103,8 @@ async def _process_single_workspace(workspace_id: int) -> dict:
             "reason": "already processed today",
         }
 
-    engine = create_async_engine(settings.database_url, echo=False)
-    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-
     try:
-        async with async_session() as db:
+        async with worker_session() as db:
             service = RecommendationService(db)
             created_ids = await service.generate_recommendations_for_workspace(
                 workspace_id,
@@ -142,6 +127,3 @@ async def _process_single_workspace(workspace_id: int) -> dict:
             e,
         )
         raise  # Let Celery retry handle it
-
-    finally:
-        await engine.dispose()

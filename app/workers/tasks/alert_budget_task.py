@@ -5,8 +5,6 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy.ext.asyncio import create_async_engine
-
 from app.config import settings
 from app.core.constants import AlertType
 from app.workers.celery_app import celery_app
@@ -14,7 +12,14 @@ from app.workers.celery_app import celery_app
 logger = logging.getLogger(__name__)
 
 
-@celery_app.task(name="app.workers.tasks.alert_budget_task.check_budget_alerts_task")
+@celery_app.task(
+    name="app.workers.tasks.alert_budget_task.check_budget_alerts_task",
+    soft_time_limit=60,
+    time_limit=90,
+    autoretry_for=(TimeoutError, OSError),
+    retry_backoff=5,
+    retry_kwargs={"max_retries": 2},
+)
 def check_budget_alerts_task() -> dict:
     """
     Check budget threshold alerts (every 5 minutes).
@@ -53,15 +58,14 @@ async def _check_budget_alerts() -> dict:
     from app.models.alert_rule import AlertRule
     from app.services.alert_engine import AlertEngine
     from app.services.integrations.pagerduty import resolve_incident, trigger_incident
+    from app.workers.db import worker_session
 
-    # Create async engine
-    engine = create_async_engine(settings.database_url)
     alerts_fired = 0
     resolved = 0
 
-    async with engine.begin() as conn:
+    async with worker_session() as db:
         # Get all active budget threshold alert rules
-        result = await conn.execute(
+        result = await db.execute(
             select(AlertRule).where(
                 AlertRule.type == AlertType.BUDGET_THRESHOLD.value,
                 AlertRule.is_active == True,  # noqa: E712
@@ -74,7 +78,7 @@ async def _check_budget_alerts() -> dict:
         for rule in rules:
             try:
                 # Create alert engine
-                alert_engine = AlertEngine(conn)
+                alert_engine = AlertEngine(db)
 
                 # Evaluate rule
                 event_data = await alert_engine.evaluate_budget_threshold_alert(
@@ -86,7 +90,7 @@ async def _check_budget_alerts() -> dict:
                     # Create alert event
                     from app.repositories.alert_repo import AlertRepository
 
-                    alert_repo = AlertRepository(conn)
+                    alert_repo = AlertRepository(db)
                     await alert_repo.create_event(
                         workspace_id=rule.workspace_id,
                         alert_rule_id=rule.id,
@@ -114,7 +118,7 @@ async def _check_budget_alerts() -> dict:
 
                 else:
                     # Alert did not fire — resolve PagerDuty incident if one was recently triggered
-                    recent_event = await conn.execute(
+                    recent_event = await db.execute(
                         select(AlertEvent).where(
                             and_(
                                 AlertEvent.alert_rule_id == rule.id,
@@ -139,7 +143,7 @@ async def _check_budget_alerts() -> dict:
             except Exception as e:
                 logger.error("Error evaluating alert rule %s: %s", rule.id, e)
 
-    await engine.dispose()
+        await db.commit()
 
     return {
         "rules_evaluated": len(rules),

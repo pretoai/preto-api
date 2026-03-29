@@ -3,10 +3,8 @@
 import asyncio
 from datetime import UTC, datetime
 
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from app.config import settings
 from app.workers.celery_app import celery_app
+from app.workers.db import worker_session
 
 
 @celery_app.task(name="app.workers.tasks.invite_cleanup_task.cleanup_expired_invites_task")
@@ -24,14 +22,11 @@ def cleanup_expired_invites_task() -> dict:
 
 async def _cleanup_expired_invites() -> dict:
     """Async implementation of invite cleanup."""
-    # Create async engine
-    engine = create_async_engine(settings.database_url)
-
-    async with engine.begin() as conn:
+    async with worker_session() as db:
         now = datetime.now(UTC)
 
         # Mark expired email invites
-        result = await conn.execute(
+        result = await db.execute(
             """
             UPDATE invites
             SET status = 'expired'
@@ -43,7 +38,7 @@ async def _cleanup_expired_invites() -> dict:
         email_invites_expired = result.rowcount
 
         # Deactivate expired invite links (Gap #9)
-        result = await conn.execute(
+        result = await db.execute(
             """
             UPDATE invite_links
             SET is_active = false
@@ -55,7 +50,7 @@ async def _cleanup_expired_invites() -> dict:
         invite_links_expired = result.rowcount
 
         # Deactivate maxed-out invite links
-        result = await conn.execute(
+        result = await db.execute(
             """
             UPDATE invite_links
             SET is_active = false
@@ -66,7 +61,7 @@ async def _cleanup_expired_invites() -> dict:
         )
         invite_links_maxed = result.rowcount
 
-    await engine.dispose()
+        await db.commit()
 
     return {
         "email_invites_expired": email_invites_expired,

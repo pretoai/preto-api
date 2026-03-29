@@ -23,108 +23,100 @@ def send_daily_digest_task() -> dict:
 async def _send_digests() -> dict:
     import httpx
     from sqlalchemy import func, select
-    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-    from sqlalchemy.orm import sessionmaker
 
     from app.config import settings
     from app.core.clickhouse import get_clickhouse_client
     from app.models.alert_event import AlertEvent
     from app.models.recommendation import Recommendation
     from app.models.workspace import Workspace
+    from app.workers.db import worker_session
 
     now = datetime.now(UTC)
     since = now - timedelta(hours=24)
     sent = 0
     skipped = 0
 
-    engine = create_async_engine(settings.database_url)
-    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    async with worker_session() as db:
+        ws_result = await db.execute(select(Workspace).where(Workspace.is_active.is_(True)))
+        workspaces = ws_result.scalars().all()
 
-    try:
-        async with async_session() as db:
-            ws_result = await db.execute(select(Workspace).where(Workspace.is_active.is_(True)))
-            workspaces = ws_result.scalars().all()
+        # Try ClickHouse once — used for spend data across all workspaces
+        ch_spend: dict[int, float] = {}
+        try:
+            ch = get_clickhouse_client()
+            rows = ch.query(
+                """
+                SELECT workspace_id,
+                       sumIf(cost_usd, toStartOfMonth(created_at) = toStartOfMonth(now())) AS mtd_spend
+                FROM llm_requests
+                WHERE created_at >= toStartOfMonth(now())
+                GROUP BY workspace_id
+                """,
+            ).result_rows
+            ch_spend = {int(r[0]): float(r[1]) for r in rows}
+        except Exception as e:
+            logger.warning("ClickHouse unavailable for daily digest: %s", e)
 
-            # Try ClickHouse once — used for spend data across all workspaces
-            ch_spend: dict[int, float] = {}
-            try:
-                ch = get_clickhouse_client()
-                rows = ch.query(
-                    """
-                    SELECT workspace_id,
-                           sumIf(cost_usd, toStartOfMonth(created_at) = toStartOfMonth(now())) AS mtd_spend
-                    FROM llm_requests
-                    WHERE created_at >= toStartOfMonth(now())
-                    GROUP BY workspace_id
-                    """,
-                ).result_rows
-                ch_spend = {int(r[0]): float(r[1]) for r in rows}
-            except Exception as e:
-                logger.warning("ClickHouse unavailable for daily digest: %s", e)
+        async with httpx.AsyncClient(timeout=10.0) as http:
+            for ws in workspaces:
+                try:
+                    # Read webhook URL from Redis integrations config
+                    webhook_url = await _get_webhook_url(settings.redis_url, ws.id)
+                    if not webhook_url:
+                        skipped += 1
+                        continue
 
-            async with httpx.AsyncClient(timeout=10.0) as http:
-                for ws in workspaces:
-                    try:
-                        # Read webhook URL from Redis integrations config
-                        webhook_url = await _get_webhook_url(settings.redis_url, ws.id)
-                        if not webhook_url:
-                            skipped += 1
-                            continue
-
-                        # --- Stats from PostgreSQL ---
-                        # Alert events in last 24 h
-                        alert_result = await db.execute(
-                            select(AlertEvent.type, AlertEvent.severity, func.count().label("n"))
-                            .where(
-                                AlertEvent.workspace_id == ws.id,
-                                AlertEvent.created_at >= since,
-                            )
-                            .group_by(AlertEvent.type, AlertEvent.severity)
+                    # --- Stats from PostgreSQL ---
+                    # Alert events in last 24 h
+                    alert_result = await db.execute(
+                        select(AlertEvent.type, AlertEvent.severity, func.count().label("n"))
+                        .where(
+                            AlertEvent.workspace_id == ws.id,
+                            AlertEvent.created_at >= since,
                         )
-                        alert_rows = alert_result.all()
+                        .group_by(AlertEvent.type, AlertEvent.severity)
+                    )
+                    alert_rows = alert_result.all()
 
-                        # New recommendations in last 24 h
-                        rec_result = await db.execute(
-                            select(
-                                func.count().label("n"),
-                                func.coalesce(
-                                    func.sum(Recommendation.estimated_savings_cents_monthly), 0
-                                ).label("savings"),
-                            ).where(
-                                Recommendation.workspace_id == ws.id,
-                                Recommendation.created_at >= since,
-                            )
+                    # New recommendations in last 24 h
+                    rec_result = await db.execute(
+                        select(
+                            func.count().label("n"),
+                            func.coalesce(
+                                func.sum(Recommendation.estimated_savings_cents_monthly), 0
+                            ).label("savings"),
+                        ).where(
+                            Recommendation.workspace_id == ws.id,
+                            Recommendation.created_at >= since,
                         )
-                        rec_row = rec_result.one()
-                        new_recs: int = rec_row.n or 0
-                        new_savings_cents: int = rec_row.savings or 0
+                    )
+                    rec_row = rec_result.one()
+                    new_recs: int = rec_row.n or 0
+                    new_savings_cents: int = rec_row.savings or 0
 
-                        # --- Build Block Kit payload ---
-                        payload = _build_digest_payload(
-                            ws_name=ws.name,
-                            now=now,
-                            alert_rows=[(r.type, r.severity, r.n) for r in alert_rows],
-                            new_recs=new_recs,
-                            new_savings_cents=new_savings_cents,
-                            mtd_spend=ch_spend.get(ws.id),
-                            budget_cap=ws.monthly_spend_cap,
+                    # --- Build Block Kit payload ---
+                    payload = _build_digest_payload(
+                        ws_name=ws.name,
+                        now=now,
+                        alert_rows=[(r.type, r.severity, r.n) for r in alert_rows],
+                        new_recs=new_recs,
+                        new_savings_cents=new_savings_cents,
+                        mtd_spend=ch_spend.get(ws.id),
+                        budget_cap=ws.monthly_spend_cap,
+                    )
+
+                    resp = await http.post(webhook_url, json=payload)
+                    if resp.status_code == 200:
+                        sent += 1
+                    else:
+                        logger.warning(
+                            "Slack digest returned %s for workspace %s", resp.status_code, ws.id
                         )
-
-                        resp = await http.post(webhook_url, json=payload)
-                        if resp.status_code == 200:
-                            sent += 1
-                        else:
-                            logger.warning(
-                                "Slack digest returned %s for workspace %s", resp.status_code, ws.id
-                            )
-                            skipped += 1
-
-                    except Exception as e:
-                        logger.error("Daily digest failed for workspace %s: %s", ws.id, e)
                         skipped += 1
 
-    finally:
-        await engine.dispose()
+                except Exception as e:
+                    logger.error("Daily digest failed for workspace %s: %s", ws.id, e)
+                    skipped += 1
 
     return {"sent": sent, "skipped": skipped, "run_at": now.isoformat()}
 

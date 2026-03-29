@@ -3,9 +3,6 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from app.config import settings
 from app.workers.celery_app import celery_app
 
 
@@ -33,18 +30,17 @@ async def _send_weekly_reports() -> dict:
 
     from app.core.clickhouse import get_clickhouse_client
     from app.models.workspace import Workspace
+    from app.workers.db import worker_session
 
-    # Create async engine
-    engine = create_async_engine(settings.database_url)
     reports_sent = 0
 
     # Date range: last 7 days
     end_date = datetime.now(UTC)
     start_date = end_date - timedelta(days=7)
 
-    async with engine.begin() as conn:
+    async with worker_session() as db:
         # Get all active workspaces
-        result = await conn.execute(
+        result = await db.execute(
             select(Workspace).where(Workspace.is_active == True)  # noqa: E712
         )
         workspaces = result.scalars().all()
@@ -82,8 +78,6 @@ async def _send_weekly_reports() -> dict:
 
             except Exception as e:
                 print(f"Error generating weekly report for workspace {workspace.id}: {e}")
-
-    await engine.dispose()
 
     return {
         "reports_sent": reports_sent,

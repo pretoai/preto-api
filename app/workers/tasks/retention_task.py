@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from app.config import settings
 from app.core.clickhouse import get_clickhouse_client
 from app.workers.celery_app import celery_app
+from app.workers.db import worker_session
 
 
 @celery_app.task(name="app.workers.tasks.retention_task.cleanup_old_data_task")
@@ -26,8 +27,6 @@ def cleanup_old_data_task() -> dict:
 
 async def _cleanup_old_data() -> dict:
     """Async implementation of data cleanup."""
-    from sqlalchemy.ext.asyncio import create_async_engine
-
     # ClickHouse cleanup
     ch_client = get_clickhouse_client()
     retention_days = getattr(settings, "data_retention_days", 90)
@@ -40,12 +39,10 @@ async def _cleanup_old_data() -> dict:
     )
 
     # PostgreSQL cleanup
-    engine = create_async_engine(settings.database_url)
-
-    async with engine.begin() as conn:
+    async with worker_session() as db:
         # Delete expired invites (older than 30 days)
         invite_cutoff = datetime.now(UTC) - timedelta(days=30)
-        result = await conn.execute(
+        result = await db.execute(
             """
             DELETE FROM invites
             WHERE expires_at < %(cutoff)s
@@ -57,7 +54,7 @@ async def _cleanup_old_data() -> dict:
 
         # Keep only last 1000 alert events per workspace
         # (This is a simplified version; in production, use window functions)
-        result = await conn.execute(
+        result = await db.execute(
             """
             DELETE FROM alert_events
             WHERE id IN (
@@ -72,7 +69,7 @@ async def _cleanup_old_data() -> dict:
         )
         old_alerts_deleted = result.rowcount
 
-    await engine.dispose()
+        await db.commit()
 
     return {
         "clickhouse_logs_cutoff": cutoff_date.isoformat(),
