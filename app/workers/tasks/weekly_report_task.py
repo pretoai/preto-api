@@ -60,14 +60,14 @@ async def _send_weekly_reports() -> dict:
                   AND timestamp >= %(start_date)s
                   AND timestamp < %(end_date)s
                 """
-                result = ch_client.execute(
+                result = ch_client.query(
                     query,
-                    {
+                    parameters={
                         "workspace_id": workspace.id,
                         "start_date": start_date,
                         "end_date": end_date,
                     },
-                )
+                ).result_rows
 
                 if result and result[0]:
                     total_requests, total_cost, models_used = result[0]

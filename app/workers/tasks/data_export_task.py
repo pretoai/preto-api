@@ -189,7 +189,7 @@ async def _export_workspace_data(workspace_id: int, requested_by_user_id: int, e
         ORDER BY timestamp DESC
         LIMIT 10000
         """
-        result = ch_client.execute(query, {"workspace_id": workspace_id})
+        result = ch_client.query(query, parameters={"workspace_id": workspace_id}).result_rows
 
         export_data["request_logs"] = [
             {

@@ -3,6 +3,8 @@
 import asyncio
 from datetime import UTC, datetime
 
+from sqlalchemy import text
+
 from app.workers.celery_app import celery_app
 from app.workers.db import worker_session
 
@@ -53,14 +55,14 @@ async def _process_workspace_deletions() -> dict:
 
             # Delete from ClickHouse
             ch_client = get_clickhouse_client()
-            ch_client.execute(
+            ch_client.command(
                 "ALTER TABLE llm_requests DELETE WHERE workspace_id = %(workspace_id)s",
-                {"workspace_id": workspace_id},
+                parameters={"workspace_id": workspace_id},
             )
 
             # Delete from PostgreSQL (cascade handles related records)
             await db.execute(
-                "DELETE FROM workspaces WHERE id = %(workspace_id)s",
+                text("DELETE FROM workspaces WHERE id = :workspace_id"),
                 {"workspace_id": workspace_id},
             )
 
@@ -75,7 +77,7 @@ async def _process_workspace_deletions() -> dict:
                 {
                     "id": workspace_id,
                     "name": workspace_name,
-                    "scheduled_at": workspace.deletion_scheduled_at.isoformat(),
+                    "scheduled_at": workspace.deletion_scheduled_at.isoformat() if workspace.deletion_scheduled_at else None,
                 }
             )
 

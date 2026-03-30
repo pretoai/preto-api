@@ -58,7 +58,7 @@ async def test_cleanup_old_data_returns_stats() -> None:
     from app.workers.tasks.retention_task import _cleanup_old_data
 
     mock_ch = MagicMock()
-    mock_ch.execute.return_value = None
+    mock_ch.command.return_value = None
 
     mock_db = _make_mock_session([
         make_pg_result(rowcount=5),   # expired invites
@@ -97,7 +97,7 @@ async def test_cleanup_calls_clickhouse_delete() -> None:
     from app.workers.tasks.retention_task import _cleanup_old_data
 
     mock_ch = MagicMock()
-    mock_ch.execute.return_value = None
+    mock_ch.command.return_value = None
 
     mock_db = _make_mock_session([make_pg_result(0), make_pg_result(0)])
 
@@ -114,8 +114,8 @@ async def test_cleanup_calls_clickhouse_delete() -> None:
     ):
         await _cleanup_old_data()
 
-    mock_ch.execute.assert_called_once()
-    call_args = mock_ch.execute.call_args
+    mock_ch.command.assert_called_once()
+    call_args = mock_ch.command.call_args
     # First positional arg is the SQL string
     sql = call_args[0][0]
     assert "llm_requests" in sql
@@ -135,7 +135,7 @@ async def test_cleanup_deletes_expired_invites() -> None:
     from app.workers.tasks.retention_task import _cleanup_old_data
 
     mock_ch = MagicMock()
-    mock_ch.execute.return_value = None
+    mock_ch.command.return_value = None
 
     mock_db = _make_mock_session([
         make_pg_result(rowcount=3),  # invites deleted
@@ -170,7 +170,7 @@ async def test_cleanup_prunes_old_alert_events() -> None:
     from app.workers.tasks.retention_task import _cleanup_old_data
 
     mock_ch = MagicMock()
-    mock_ch.execute.return_value = None
+    mock_ch.command.return_value = None
 
     mock_db = _make_mock_session([
         make_pg_result(rowcount=0),   # invites
@@ -205,7 +205,7 @@ async def test_cleanup_processed_at_is_recent() -> None:
     from app.workers.tasks.retention_task import _cleanup_old_data
 
     mock_ch = MagicMock()
-    mock_ch.execute.return_value = None
+    mock_ch.command.return_value = None
 
     mock_db = _make_mock_session([make_pg_result(0), make_pg_result(0)])
 
@@ -244,7 +244,7 @@ async def test_cleanup_uses_retention_days_setting() -> None:
     from app.workers.tasks.retention_task import _cleanup_old_data
 
     mock_ch = MagicMock()
-    mock_ch.execute.return_value = None
+    mock_ch.command.return_value = None
 
     mock_db = _make_mock_session([make_pg_result(0), make_pg_result(0)])
 
@@ -284,7 +284,7 @@ async def test_cleanup_propagates_clickhouse_error() -> None:
     from app.workers.tasks.retention_task import _cleanup_old_data
 
     mock_ch = MagicMock()
-    mock_ch.execute.side_effect = RuntimeError("ClickHouse connection refused")
+    mock_ch.command.side_effect = RuntimeError("ClickHouse connection refused")
 
     mock_db = _make_mock_session([make_pg_result(0), make_pg_result(0)])
 
@@ -315,7 +315,7 @@ async def test_cleanup_uses_worker_session() -> None:
     from app.workers.tasks.retention_task import _cleanup_old_data
 
     mock_ch = MagicMock()
-    mock_ch.execute.return_value = None
+    mock_ch.command.return_value = None
 
     mock_db = _make_mock_session([make_pg_result(0), make_pg_result(0)])
     session_entered = False

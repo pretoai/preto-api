@@ -70,7 +70,7 @@ async def _delete_disabled_prompts() -> dict:
             WHERE workspace_id = %(workspace_id)s
             """
 
-        ch_client.execute(query, {"workspace_id": workspace_id})
+        ch_client.command(query, parameters={"workspace_id": workspace_id})
         deleted_count += 1
 
     return {
