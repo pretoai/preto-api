@@ -118,6 +118,7 @@ class RecommendationService:
                 "implemented_at": rec.implemented_at.isoformat() if rec.implemented_at else None,
                 "actual_savings_cents_monthly": rec.actual_savings_cents_monthly,
                 "remind_at": rec.remind_at.isoformat() if rec.remind_at else None,
+                "dismissal_reason": rec.dismissal_reason,
                 "created_at": rec.created_at.isoformat(),
                 "expires_at": rec.expires_at.isoformat() if rec.expires_at else None,
             }

@@ -21,6 +21,7 @@ class RecommendationResponse(BaseModel):
     implemented_at: str | None
     actual_savings_cents_monthly: int | None
     remind_at: str | None = None
+    dismissal_reason: str | None = None
     created_at: str
     expires_at: str | None
 
