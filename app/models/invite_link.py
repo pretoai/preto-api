@@ -1,6 +1,6 @@
 """Shareable invite link model (Gap #9)."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
@@ -90,7 +90,7 @@ class InviteLink(Base, TimestampMixin):
         if not self.is_active or self.revoked_at:
             return True
 
-        if self.expires_at and self.expires_at < datetime.now(datetime.timezone.utc):
+        if self.expires_at and self.expires_at < datetime.now(timezone.utc):
             return True
 
         if self.max_uses and self.used_count >= self.max_uses:

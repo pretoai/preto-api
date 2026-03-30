@@ -3,6 +3,8 @@
 import asyncio
 from datetime import UTC, datetime
 
+from sqlalchemy import text
+
 from app.workers.celery_app import celery_app
 from app.workers.db import worker_session
 
@@ -27,37 +29,37 @@ async def _cleanup_expired_invites() -> dict:
 
         # Mark expired email invites
         result = await db.execute(
-            """
-            UPDATE invites
-            SET status = 'expired'
-            WHERE expires_at < %(now)s
-              AND status = 'pending'
-            """,
+            text(
+                "UPDATE invites"
+                " SET status = 'expired'"
+                " WHERE expires_at < :now"
+                " AND status = 'pending'"
+            ),
             {"now": now},
         )
         email_invites_expired = result.rowcount
 
         # Deactivate expired invite links (Gap #9)
         result = await db.execute(
-            """
-            UPDATE invite_links
-            SET is_active = false
-            WHERE expires_at < %(now)s
-              AND is_active = true
-            """,
+            text(
+                "UPDATE invite_links"
+                " SET is_active = false"
+                " WHERE expires_at < :now"
+                " AND is_active = true"
+            ),
             {"now": now},
         )
         invite_links_expired = result.rowcount
 
         # Deactivate maxed-out invite links
         result = await db.execute(
-            """
-            UPDATE invite_links
-            SET is_active = false
-            WHERE max_uses IS NOT NULL
-              AND used_count >= max_uses
-              AND is_active = true
-            """
+            text(
+                "UPDATE invite_links"
+                " SET is_active = false"
+                " WHERE max_uses IS NOT NULL"
+                " AND used_count >= max_uses"
+                " AND is_active = true"
+            )
         )
         invite_links_maxed = result.rowcount
 

@@ -35,9 +35,9 @@ async def _cleanup_old_data() -> dict:
     cutoff_date = datetime.now(UTC) - timedelta(days=retention_days)
 
     # Delete old request logs
-    ch_client.execute(
+    ch_client.command(
         "ALTER TABLE llm_requests DELETE WHERE timestamp < %(cutoff_date)s",
-        {"cutoff_date": cutoff_date},
+        parameters={"cutoff_date": cutoff_date},
     )
 
     # PostgreSQL cleanup
