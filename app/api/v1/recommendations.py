@@ -12,6 +12,7 @@ from app.models.user import User
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
 from app.schemas.recommendations import (
+    BreakdownResponse,
     DismissRecommendationRequest,
     DismissRecommendationResponse,
     GenerateRecommendationsRequest,
@@ -21,9 +22,12 @@ from app.schemas.recommendations import (
     RecommendationSummary,
     SnoozeRecommendationRequest,
     SnoozeRecommendationResponse,
+    TrackingResponse,
+    TrendResponse,
     UpdateSavingsRequest,
     UpdateSavingsResponse,
 )
+from app.services.recommendation_analytics import get_breakdown, get_tracking, get_trend
 from app.services.recommendation_service import RecommendationService
 
 router = APIRouter(prefix="/recommendations", tags=["recommendations"])
@@ -285,3 +289,86 @@ async def update_savings(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
+
+
+# ---------------------------------------------------------------------------
+# Phase B: Analytics endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.get("/{recommendation_id}/trend", response_model=TrendResponse)
+async def get_recommendation_trend(
+    recommendation_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    lookback_days: int = Query(default=30, ge=7, le=90),
+) -> TrendResponse:
+    """
+    Get 30-day daily metric trend for a recommendation.
+
+    Returns a time series of the primary signal (cost or error rate) grouped by day.
+    Missing days are zero-filled so the chart always has a complete date range.
+    """
+    recommendation_service = RecommendationService(db)
+    recs = await recommendation_service.get_recommendations(workspace.id)
+    rec = next((r for r in recs if r["id"] == recommendation_id), None)
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recommendation not found")
+
+    data = get_trend(workspace.id, rec["type"], rec["evidence"], lookback_days)
+    return TrendResponse(**data)
+
+
+@router.get("/{recommendation_id}/breakdown", response_model=BreakdownResponse)
+async def get_recommendation_breakdown(
+    recommendation_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    lookback_days: int = Query(default=30, ge=7, le=90),
+) -> BreakdownResponse:
+    """
+    Get affected request breakdown by feature, model, user, and API key.
+
+    Each tab returns top-10 entries ordered by cost, with percentage of total.
+    """
+    recommendation_service = RecommendationService(db)
+    recs = await recommendation_service.get_recommendations(workspace.id)
+    rec = next((r for r in recs if r["id"] == recommendation_id), None)
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recommendation not found")
+
+    data = get_breakdown(workspace.id, rec["type"], rec["evidence"], lookback_days)
+    return BreakdownResponse(**data)
+
+
+@router.get("/{recommendation_id}/tracking", response_model=TrackingResponse)
+async def get_recommendation_tracking(
+    recommendation_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    workspace: Annotated[Workspace, Depends(get_current_workspace)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> TrackingResponse:
+    """
+    Get before/after cost comparison for an implemented recommendation.
+
+    Only available for recommendations with status = 'implemented'.
+    Returns 14 days before and up to 14 days after implemented_at.
+    """
+    recommendation_service = RecommendationService(db)
+    recs = await recommendation_service.get_recommendations(workspace.id)
+    rec = next((r for r in recs if r["id"] == recommendation_id), None)
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recommendation not found")
+
+    if rec["status"] != "implemented" or not rec.get("implemented_at"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tracking is only available for implemented recommendations.",
+        )
+
+    from datetime import datetime as _dt
+    implemented_at = _dt.fromisoformat(rec["implemented_at"])
+    data = get_tracking(workspace.id, rec["type"], rec["evidence"], implemented_at)
+    return TrackingResponse(**data)
