@@ -2,8 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, Index, Integer, String, Text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import JSON, Boolean, DateTime, Float, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
@@ -53,7 +52,7 @@ class ModelPricingRegistry(Base, TimestampMixin):
 
     # Source metadata
     source_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    litellm_raw: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    litellm_raw: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     def __repr__(self) -> str:
         return f"<ModelPricingRegistry(litellm_key={self.litellm_key}, provider={self.provider})>"
