@@ -1,7 +1,7 @@
-"""Drop unique constraint on invite_links.workspace_id.
+"""Drop unique index on invite_links.workspace_id and replace with a non-unique index.
 
-The unique constraint prevented creating a second invite link after revoking the first.
-Service logic already enforces one active link per workspace — the DB constraint is not needed.
+The unique index prevented creating a second invite link after revoking the first.
+Service logic already enforces one active link per workspace — the DB uniqueness is not needed.
 
 Revision ID: ws15001
 Revises: ws14001
@@ -17,11 +17,13 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.drop_constraint("ix_invite_links_workspace_id", "invite_links", type_="unique")
-    # Re-create as a plain index (non-unique) for query performance
+    # The initial migration created this as a unique INDEX (not a named constraint),
+    # so use drop_index rather than drop_constraint.
+    op.drop_index("ix_invite_links_workspace_id", table_name="invite_links")
+    # Re-create as a plain (non-unique) index for query performance
     op.create_index("ix_invite_links_workspace_id", "invite_links", ["workspace_id"])
 
 
 def downgrade() -> None:
     op.drop_index("ix_invite_links_workspace_id", table_name="invite_links")
-    op.create_unique_constraint("ix_invite_links_workspace_id", "invite_links", ["workspace_id"])
+    op.create_index("ix_invite_links_workspace_id", "invite_links", ["workspace_id"], unique=True)
