@@ -25,7 +25,6 @@ class InviteLink(Base, TimestampMixin):
         Integer,
         ForeignKey("workspaces.id", ondelete="CASCADE"),
         nullable=False,
-        unique=True,  # Only one active link per workspace
         index=True,
     )
     created_by_user_id: Mapped[int] = mapped_column(
