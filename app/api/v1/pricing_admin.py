@@ -14,7 +14,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_member, get_current_workspace, get_db
+from app.api.deps import get_current_member, get_db
 from app.core.permissions import is_workspace_owner
 from app.models.workspace_member import WorkspaceMember
 from app.repositories.pricing_registry_repo import PricingRegistryRepo

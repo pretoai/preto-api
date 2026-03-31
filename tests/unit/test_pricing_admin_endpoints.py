@@ -15,10 +15,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.api.deps import get_current_member, get_current_workspace, get_db
-from app.core.database import get_db as core_get_db
 from app.main import app
-from app.models.user import User
-
 
 # ---------------------------------------------------------------------------
 # Shared fixtures

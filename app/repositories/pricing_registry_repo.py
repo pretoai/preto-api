@@ -6,12 +6,11 @@ import hashlib
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.pricing import ModelPricingRegistry, PricingOverride, PricingSyncLog
-
 
 # Fields from PricingOverride that supersede the registry when non-NULL
 _OVERRIDABLE_FIELDS = (

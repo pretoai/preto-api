@@ -13,13 +13,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Depends, Header
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
-from fastapi import Depends
-
 from app.repositories.pricing_registry_repo import PricingRegistryRepo
 from app.schemas.pricing import (
     GLOBAL_DEFAULT,

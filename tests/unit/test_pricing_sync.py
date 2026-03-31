@@ -14,11 +14,8 @@ import pytest
 from app.services.pricing_sync import (
     PricingSyncService,
     _map_entry,
-    _model_name_from_key,
-    _normalize_provider,
 )
 from app.services.pricing_validator import validate_entries
-
 
 # ---------------------------------------------------------------------------
 # _map_entry — unit tests (no I/O, no DB)

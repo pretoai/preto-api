@@ -12,11 +12,9 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.pricing import ModelPricingRegistry, PricingOverride
 from app.repositories.pricing_registry_repo import PricingRegistryRepo
-
 
 # ---------------------------------------------------------------------------
 # Helpers

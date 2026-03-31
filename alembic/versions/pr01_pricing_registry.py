@@ -1,7 +1,7 @@
 """add pricing registry tables
 
 Revision ID: pr01_pricing_registry
-Revises: a1b2c3d4e5f6
+Revises: ws14001
 Create Date: 2026-03-31
 
 Three new tables:
@@ -16,7 +16,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 # revision identifiers, used by Alembic.
 revision = "pr01_pricing_registry"
-down_revision = "a1b2c3d4e5f6"
+down_revision = "ws14001"
 branch_labels = None
 depends_on = None
 
