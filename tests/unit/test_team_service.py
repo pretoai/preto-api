@@ -353,19 +353,11 @@ async def test_create_invite_link_with_expiry_and_max_uses(db_session: AsyncSess
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_create_invite_link_revokes_existing_in_memory(db_session: AsyncSession) -> None:
-    """The service marks the existing active InviteLink as inactive before inserting a new one.
+    """Creating a second invite link revokes the first and returns a new active link.
 
-    Note: InviteLink.workspace_id carries a unique=True DB constraint so only
-    one row per workspace is ever permitted.  The service's logic of deactivating
-    the existing row and then inserting a new one therefore raises an
-    IntegrityError at the database level.  This test verifies that:
-      (a) the first create_invite_link call succeeds and returns a valid link, and
-      (b) the service correctly identifies and deactivates the in-memory object
-          (is_active set to False) before the constraint violation occurs.
+    The workspace_id unique constraint was dropped (ws15001) so multiple rows per
+    workspace are allowed; service logic ensures only one is active at a time.
     """
-    from sqlalchemy.exc import IntegrityError
-
-
     user, workspace = await _create_user_with_workspace(
         db_session,
         email="invite_revoke@example.com",
@@ -381,17 +373,16 @@ async def test_create_invite_link_revokes_existing_in_memory(db_session: AsyncSe
         role=WorkspaceRole.MEMBER,
     )
     assert first["is_active"] is True
-    assert first["token"] is not None
+    first_token = first["token"]
 
-    # Second creation attempt: service deactivates the existing row in-memory,
-    # then tries to INSERT a new InviteLink row with the same workspace_id.
-    # The DB's unique constraint on workspace_id causes an IntegrityError.
-    with pytest.raises(IntegrityError):
-        await service.create_invite_link(
-            workspace_id=workspace.id,
-            created_by_user_id=user.id,
-            role=WorkspaceRole.MEMBER,
-        )
+    # Second creation must also succeed — constraint is gone, service revokes first
+    second = await service.create_invite_link(
+        workspace_id=workspace.id,
+        created_by_user_id=user.id,
+        role=WorkspaceRole.MEMBER,
+    )
+    assert second["is_active"] is True
+    assert second["token"] != first_token
 
 
 # ---------------------------------------------------------------------------
