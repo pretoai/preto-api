@@ -231,3 +231,12 @@ class EmailService:
                 f"[Preto.ai] New pricing inquiry from {name} ({company}) - {plan} plan",
                 html,
             )
+
+    async def send_email(
+        self,
+        to_email: str,
+        subject: str,
+        html_body: str,
+    ) -> None:
+        """Send a generic transactional email via SMTP (used by alert dispatcher)."""
+        await self._send_smtp(to_email, subject, html_body)
