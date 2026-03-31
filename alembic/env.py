@@ -15,6 +15,7 @@ from app.models.base import Base
 from app.models.invite import Invite  # noqa: F401
 from app.models.invite_link import InviteLink  # noqa: F401
 from app.models.model_pricing import ModelPricing  # noqa: F401
+from app.models.pricing import ModelPricingRegistry, PricingOverride, PricingSyncLog  # noqa: F401
 from app.models.payment_event import PaymentEvent  # noqa: F401
 from app.models.preto_api_key import PretoAPIKey  # noqa: F401
 from app.models.recommendation import Recommendation  # noqa: F401

@@ -698,7 +698,7 @@ def cached_completion(template: str, **kwargs) -> str:
     key = f"llm:{hashlib.sha256(prompt.encode()).hexdigest()}"
     cached = cache.get(key)
     if cached:
-        return cached.decode()
+        return cached if isinstance(cached, str) else cached.decode()
     result = openai.chat.completions.create(...)
     cache.setex(key, 3600, result)
     return result

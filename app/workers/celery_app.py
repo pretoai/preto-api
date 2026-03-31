@@ -68,6 +68,7 @@ celery_app.autodiscover_tasks(
         "app.workers.tasks.daily_digest_task",
         "app.workers.tasks.forecast_accuracy_task",
         "app.workers.ml_tasks",
+        "app.workers.pricing_tasks",
     ]
 )
 
@@ -182,5 +183,15 @@ celery_app.conf.beat_schedule = {
     "send-daily-slack-digest": {
         "task": "app.workers.tasks.daily_digest_task.send_daily_digest_task",
         "schedule": crontab(hour=7, minute=0),
+    },
+    # LiteLLM pricing sync — 03:15 UTC daily (offset from 03:00 recommendation task)
+    "sync-litellm-pricing": {
+        "task": "app.workers.pricing_tasks.sync_litellm_pricing_task",
+        "schedule": crontab(hour=3, minute=15),
+    },
+    # OpenRouter price validation — every 6 hours
+    "validate-openrouter-pricing": {
+        "task": "app.workers.pricing_tasks.validate_openrouter_pricing_task",
+        "schedule": crontab(minute=0, hour="*/6"),
     },
 }

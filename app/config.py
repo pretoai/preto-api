@@ -114,6 +114,12 @@ class Settings(BaseSettings):
 
     # SendGrid
     sendgrid_api_key: str = ""
+    # SendGrid Dynamic Template IDs — create these in SendGrid dashboard under Email API → Dynamic Templates
+    sendgrid_template_verification: str = ""
+    sendgrid_template_welcome: str = ""
+    sendgrid_template_password_reset: str = ""
+    sendgrid_template_invite: str = ""
+    sendgrid_template_contact_request: str = ""
 
     # Stripe
     stripe_secret_key: str = ""

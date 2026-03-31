@@ -63,7 +63,7 @@ class OnboardingService:
         # Try cache first
         cached_status = await redis_client.get(cache_key)
         if cached_status:
-            has_first_request = cached_status.decode() == "true"
+            has_first_request = cached_status == "true"
         else:
             # Query ClickHouse
             query = """

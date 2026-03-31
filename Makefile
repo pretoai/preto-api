@@ -1,11 +1,12 @@
-.PHONY: help install dev worker beat migrate migrate-new migrate-down fix-sequences test test-unit test-integration coverage lint format typecheck check-all docker-build docker-push clean seed
+.PHONY: help install dev worker beat migrate migrate-new migrate-down fix-sequences test test-unit test-integration coverage lint format typecheck check-all docker-build docker-push clean seed sendgrid-templates
 
 help:
 	@echo "Preto API - Available Commands"
 	@echo "================================"
 	@echo "Setup:"
 	@echo "  make install          Install dependencies with uv"
-	@echo "  make seed            Seed database with test data"
+	@echo "  make seed                  Seed database with test data"
+	@echo "  make sendgrid-templates    Create SendGrid Dynamic Templates"
 	@echo ""
 	@echo "Development:"
 	@echo "  make dev             Run FastAPI development server"
@@ -114,6 +115,10 @@ docker-push:
 seed:
 	@echo "Seeding database..."
 	uv run python scripts/seed_data.py --all
+
+sendgrid-templates:
+	@echo "Creating SendGrid Dynamic Templates..."
+	uv run python scripts/setup_sendgrid_templates.py
 
 clean:
 	@echo "Cleaning cache and build files..."

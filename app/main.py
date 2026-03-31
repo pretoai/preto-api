@@ -33,6 +33,8 @@ from app.api.v1.comparison import router as comparison_router
 from app.api.v1.cost_allocation import router as cost_allocation_router
 from app.api.v1.agent_runs import router as agent_runs_router
 from app.api.v1.routing_presets import router as routing_presets_router
+from app.api.v1.internal.pricing_registry import router as internal_pricing_router
+from app.api.v1.pricing_admin import router as pricing_admin_router
 import sentry_sdk
 
 from app.config import settings
@@ -153,6 +155,9 @@ def create_app() -> FastAPI:
     app.include_router(cost_allocation_router, prefix=settings.api_prefix)  # Cost allocation & chargeback (WS6)
     app.include_router(agent_runs_router, prefix=settings.api_prefix)  # Agent run tracking (Phase 2 ICP)
     app.include_router(routing_presets_router, prefix=settings.api_prefix)  # Routing presets (Phase 2 ICP)
+    # Internal pricing registry — no api_prefix (served at /internal/pricing-registry)
+    app.include_router(internal_pricing_router)
+    app.include_router(pricing_admin_router, prefix=settings.api_prefix)
 
     # Root endpoint
     @app.get("/")
