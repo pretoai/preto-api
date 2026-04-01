@@ -9,6 +9,7 @@ class DashboardKPIs(BaseModel):
 
     total_cost_cents: int
     total_requests: int
+    all_time_requests: int = 0
     total_tokens: int
     avg_latency_ms: float
     cost_change_percent: float

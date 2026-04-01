@@ -49,6 +49,8 @@ class DashboardService:
             end_date,
         )
 
+        all_time_requests = await self.analytics_repo.get_all_time_request_count(workspace_id)
+
         total_tokens = await self.analytics_repo.get_total_tokens(
             workspace_id,
             start_date,
@@ -85,6 +87,7 @@ class DashboardService:
         result = {
             "total_cost_cents": total_cost,
             "total_requests": total_requests,
+            "all_time_requests": all_time_requests,
             "total_tokens": total_tokens,
             "avg_latency_ms": avg_latency,
             "cost_change_percent": cost_change,

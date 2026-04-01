@@ -67,6 +67,16 @@ class AnalyticsRepository:
 
         return result.first_row[0] if result.row_count > 0 else 0
 
+    async def get_all_time_request_count(self, workspace_id: int) -> int:
+        """Get total request count across all time (no date filter)."""
+        query = """
+        SELECT count() as total_requests
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+        """
+        result = execute_query(query, {"workspace_id": workspace_id})
+        return result.first_row[0] if result.row_count > 0 else 0
+
     async def get_total_tokens(
         self,
         workspace_id: int,
