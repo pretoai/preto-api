@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import get_current_member, get_current_workspace, get_db
 from app.core.clickhouse import execute_query
 from app.core.permissions import require_permission
-from app.models.model_pricing import ModelPricing
+from app.models.pricing import ModelPricingRegistry
 from app.models.routing import RoutingConfig, RoutingRule
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
@@ -311,14 +311,13 @@ async def get_routing_models(
 ) -> dict[str, list[RoutingModelOption]]:
     """Get available models grouped by provider for routing rule configuration."""
     result = await db.execute(
-        select(ModelPricing)
-        .where(ModelPricing.is_active == True)  # noqa: E712
-        .order_by(ModelPricing.provider, ModelPricing.display_name)
+        select(ModelPricingRegistry)
+        .order_by(ModelPricingRegistry.provider, ModelPricingRegistry.model_name)
     )
     rows = result.scalars().all()
     grouped: dict[str, list[RoutingModelOption]] = {}
     for row in rows:
         if row.provider not in grouped:
             grouped[row.provider] = []
-        grouped[row.provider].append(RoutingModelOption(value=row.model, label=row.display_name))
+        grouped[row.provider].append(RoutingModelOption(value=row.model_name, label=row.model_name))
     return grouped
