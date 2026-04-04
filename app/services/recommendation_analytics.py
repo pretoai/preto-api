@@ -141,6 +141,9 @@ def get_trend(
 # Breakdown endpoint
 # ---------------------------------------------------------------------------
 
+_NUMERIC_DIMENSIONS = {"api_key_id"}
+
+
 def _breakdown_query(
     dimension: str,
     workspace_id: int,
@@ -150,6 +153,7 @@ def _breakdown_query(
     extra_params: dict[str, Any],
 ) -> list[dict[str, Any]]:
     """Run a GROUP BY query on one dimension and return breakdown rows."""
+    null_check = f"AND {dimension} != 0" if dimension in _NUMERIC_DIMENSIONS else f"AND {dimension} != ''"
     query = f"""
     SELECT
         {dimension} AS label,
@@ -159,8 +163,7 @@ def _breakdown_query(
     WHERE workspace_id = {{workspace_id:UInt32}}
       AND toDate(timestamp) >= {{start_date:Date}}
       AND toDate(timestamp) <= {{end_date:Date}}
-      AND {dimension} IS NOT NULL
-      AND {dimension} != ''
+      {null_check}
       {extra_where}
     GROUP BY {dimension}
     ORDER BY cost_cents DESC
