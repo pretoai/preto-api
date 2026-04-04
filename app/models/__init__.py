@@ -10,6 +10,7 @@ from app.models.invite_link import InviteLink
 from app.models.model_equivalence import ModelEquivalence
 from app.models.model_pricing import ModelPricing
 from app.models.payment_event import PaymentEvent
+from app.models.pii_masking import DocumentType, PIIMaskingRule
 from app.models.preto_api_key import PretoAPIKey
 from app.models.recommendation import Recommendation
 from app.models.refresh_token import RefreshToken
@@ -31,9 +32,11 @@ __all__ = [
     "GuardrailConfig",
     "Invite",
     "InviteLink",
+    "DocumentType",
     "ModelEquivalence",
     "ModelPricing",
     "PaymentEvent",
+    "PIIMaskingRule",
     "PretoAPIKey",
     "Recommendation",
     "RefreshToken",

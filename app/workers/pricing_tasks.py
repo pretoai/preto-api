@@ -10,7 +10,13 @@ from app.workers.celery_app import celery_app
 logger = logging.getLogger(__name__)
 
 
-@celery_app.task(name="app.workers.pricing_tasks.sync_litellm_pricing_task")
+@celery_app.task(
+    name="app.workers.pricing_tasks.sync_litellm_pricing_task",
+    autoretry_for=(Exception,),
+    retry_backoff=60,          # first retry after 60s, then 120s, 240s
+    retry_backoff_max=600,     # cap at 10 minutes
+    retry_kwargs={"max_retries": 3},
+)
 def sync_litellm_pricing_task() -> dict:
     """
     Full sync from LiteLLM GitHub JSON.

@@ -174,6 +174,13 @@ class PricingSyncService:
             data: dict[str, Any] = response.json()
             new_etag = response.headers.get("ETag") or response.headers.get("etag")
 
+        except httpx.TransportError as exc:
+            # Transient network failure — Celery will retry; log at warning to avoid Sentry noise
+            logger.warning("pricing_sync: failed to fetch LiteLLM JSON (network): %s", exc)
+            await self._repo.finish_sync_log(
+                db, log.id, "failed", error_message=str(exc)
+            )
+            raise
         except Exception as exc:
             logger.error("pricing_sync: failed to fetch LiteLLM JSON: %s", exc)
             await self._repo.finish_sync_log(

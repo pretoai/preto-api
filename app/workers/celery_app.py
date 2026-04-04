@@ -7,6 +7,12 @@ import sentry_sdk
 
 from app.config import settings
 
+# Import all ORM models so SQLAlchemy's mapper registry is fully populated
+# before any task creates a DB session. Without this, lazy-imported models
+# (e.g. PIIMaskingRule) may be absent when the Workspace mapper initialises
+# its relationships, causing InvalidRequestError across all Celery tasks.
+import app.models  # noqa: F401, E402
+
 sentry_sdk.init(
     dsn="https://1782131c04822fcb8aaf8af20d70d14d@o4511081174466560.ingest.us.sentry.io/4511089634050048",
     environment=settings.environment,
