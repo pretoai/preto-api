@@ -3,7 +3,6 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -11,9 +10,17 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import get_current_member, get_current_workspace, get_db
 from app.core.clickhouse import execute_query
 from app.core.permissions import require_permission
+from app.models.model_pricing import ModelPricing
 from app.models.routing import RoutingConfig, RoutingRule
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
+from app.schemas.routing import (
+    RoutingConfigResponse,
+    RoutingModelOption,
+    RoutingRuleCreate,
+    RoutingRuleResponse,
+    UpdateRoutingConfigRequest,
+)
 
 
 async def _get_routing_config(db: AsyncSession, workspace_id: int) -> RoutingConfig | None:
@@ -26,49 +33,6 @@ async def _get_routing_config(db: AsyncSession, workspace_id: int) -> RoutingCon
     return result.scalar_one_or_none()
 
 router = APIRouter(prefix="/routing", tags=["routing"])
-
-
-class RoutingConfigResponse(BaseModel):
-    enabled: bool
-    dry_run: bool
-    dry_run_override: bool
-    confidence_threshold: float
-    mode: str
-    paused_reason: str | None
-    simulation_ready: bool  # dry_run_override=True AND >14 days elapsed
-
-
-class UpdateRoutingConfigRequest(BaseModel):
-    enabled: bool | None = None
-    dry_run: bool | None = None
-    confidence_threshold: float | None = Field(None, ge=0.0, le=1.0)
-    mode: str | None = None
-
-
-class RoutingRuleCreate(BaseModel):
-    name: str
-    priority: int = 100
-    max_tokens: int | None = None
-    min_tokens: int | None = None
-    target_model: str
-    target_provider: str
-    description: str | None = None
-
-
-class RoutingRuleResponse(BaseModel):
-    id: int
-    name: str
-    priority: int
-    max_tokens: int | None
-    min_tokens: int | None
-    target_model: str
-    target_provider: str
-    is_active: bool
-    is_builtin: bool
-    description: str | None
-
-    class Config:
-        from_attributes = True
 
 
 @router.get("/config", response_model=RoutingConfigResponse)
@@ -336,3 +300,25 @@ async def delete_routing_rule(
 
     await db.delete(rule)
     await db.commit()
+
+
+@router.get("/models", response_model=dict[str, list[RoutingModelOption]])
+@require_permission("settings:read")
+async def get_routing_models(
+    workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, list[RoutingModelOption]]:
+    """Get available models grouped by provider for routing rule configuration."""
+    result = await db.execute(
+        select(ModelPricing)
+        .where(ModelPricing.is_active == True)  # noqa: E712
+        .order_by(ModelPricing.provider, ModelPricing.display_name)
+    )
+    rows = result.scalars().all()
+    grouped: dict[str, list[RoutingModelOption]] = {}
+    for row in rows:
+        if row.provider not in grouped:
+            grouped[row.provider] = []
+        grouped[row.provider].append(RoutingModelOption(value=row.model, label=row.display_name))
+    return grouped
