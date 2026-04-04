@@ -245,6 +245,26 @@ async def update_provider_key(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
+@router.post(
+    "/provider/{key_id}/test",
+    summary="Test provider API key connectivity",
+    description="Validate a stored provider key by making a lightweight API call.",
+)
+@require_permission("keys:read")
+async def test_provider_key(
+    key_id: int,
+    workspace: Workspace = Depends(get_current_workspace),
+    current_member: WorkspaceMember = Depends(get_current_member),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Test provider API key connectivity."""
+    service = KeyService(db)
+    try:
+        return await service.test_provider_key(key_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
 @router.delete(
     "/provider/{key_id}",
     status_code=status.HTTP_204_NO_CONTENT,

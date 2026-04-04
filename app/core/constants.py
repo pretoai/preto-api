@@ -70,6 +70,12 @@ class RecommendationType(StrEnum):
     TTS_DUPLICATE = "tts_duplicate"
     AGENT_RUN_ANOMALY = "agent_run_anomaly"
 
+    # Gemini-specific rules (rules 20-23)
+    GEMINI_FLASH_LITE_DOWNGRADE = "gemini_flash_lite_downgrade"
+    GEMINI_BATCH_API_OPPORTUNITY = "gemini_batch_api_opportunity"
+    GEMINI_THINKING_TOKEN_WASTE = "gemini_thinking_token_waste"
+    GEMINI_CONTEXT_CACHING_SIGNAL = "gemini_context_caching_signal"
+
 
 class RecommendationStatus(StrEnum):
     """Recommendation statuses."""

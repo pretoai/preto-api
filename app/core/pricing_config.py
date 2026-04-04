@@ -1,16 +1,26 @@
-"""YAML-backed pricing configuration loader with dataclasses and caching."""
+"""YAML-backed recommendation configuration loader with dataclasses and caching.
+
+Pricing data (per-token costs) now lives in PostgreSQL (model_pricing_registry),
+synced from LiteLLM. This module loads only recommendation-specific config:
+model tiers, downgrade paths, and embedding downgrades.
+
+Default config file: preto-proxy/configs/recommendation_config.yaml
+Override via RECOMMENDATION_CONFIG_PATH env var.
+"""
 
 import logging
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-# Default path relative to this file: preto-api/app/core/pricing_config.py
-# → ../../../../preto-proxy/configs/pricing.yaml
-_DEFAULT_YAML_PATH = (
-    Path(__file__).parent.parent.parent.parent / "preto-proxy" / "configs" / "pricing.yaml"
+# Default path: preto-api/app/core/pricing_config.py → preto-proxy/configs/recommendation_config.yaml
+_DEFAULT_YAML_PATH = Path(
+    os.environ.get("RECOMMENDATION_CONFIG_PATH", "")
+) or (
+    Path(__file__).parent.parent.parent.parent / "preto-proxy" / "configs" / "recommendation_config.yaml"
 )
 
 
@@ -43,10 +53,10 @@ def _load_yaml(path: str) -> dict:
         logger.info("Loaded pricing config from %s", p.resolve())
         return data or {}
     except FileNotFoundError:
-        logger.warning("pricing.yaml not found at %s — recommendation rules disabled", path)
+        logger.warning("recommendation_config.yaml not found at %s — recommendation rules disabled", path)
         return {}
     except Exception as exc:
-        logger.warning("Failed to load pricing.yaml (%s): %s", path, exc)
+        logger.warning("Failed to load recommendation_config.yaml (%s): %s", path, exc)
         return {}
 
 

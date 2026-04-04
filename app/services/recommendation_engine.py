@@ -157,6 +157,20 @@ class RecommendationEngine:
             await self._detect_agent_run_anomaly(workspace_id, start_date, end_date, lookback_days)
         )
 
+        # Rules 20-23: Gemini-specific optimization rules
+        recommendations.extend(
+            await self._detect_gemini_flash_lite_downgrade(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_gemini_batch_api_opportunity(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_gemini_thinking_token_waste(workspace_id, start_date, end_date, lookback_days)
+        )
+        recommendations.extend(
+            await self._detect_gemini_context_caching_signal(workspace_id, start_date, end_date, lookback_days)
+        )
+
         # RC-07: Deduplicate across rules — if multiple rules produce the same
         # (type, title) keep the one with the highest estimated savings.
         seen: dict[tuple[str, str], int] = {}
@@ -1929,6 +1943,307 @@ class RecommendationEngine:
                     "cache_strategy": cache_strategy,
                     "sample_prompt_preview": prompts[cluster[0]][:100],
                     "clusters": cluster_details,
+                },
+                "implementation_difficulty": "medium",
+            })
+
+        return recommendations
+
+    # ──────────────────────────────────────────────────────────────────────────
+    # Rules 20-23: Gemini-specific optimization rules
+    # ──────────────────────────────────────────────────────────────────────────
+
+    async def _detect_gemini_flash_lite_downgrade(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 20: Gemini Flash → Flash-Lite downgrade.
+
+        Fires when gemini-2.5-flash (non-lite) is used with short outputs (<500 tokens),
+        suggesting Flash-Lite ($0.10/$0.40 per 1M) would suffice vs Flash ($0.30/$2.50).
+        """
+        query = """
+            SELECT
+                model,
+                count()                         AS request_count,
+                avg(completion_tokens)          AS avg_completion_tokens,
+                sum(total_cost_cents) / 100.0   AS total_cost_usd
+            FROM llm_requests
+            WHERE
+                workspace_id = {workspace_id:UInt32}
+                AND toDate(timestamp) >= {start_date:Date}
+                AND toDate(timestamp) < {end_date:Date}
+                AND provider = 'gemini'
+                AND (model LIKE 'gemini-2.5-flash%' AND model NOT LIKE '%lite%')
+                AND status = 200
+            GROUP BY model
+            HAVING request_count > 100 AND avg_completion_tokens < 500
+        """
+        result = execute_query(query, {
+            "workspace_id": workspace_id,
+            "start_date": start_date,
+            "end_date": end_date,
+        })
+
+        recommendations = []
+        for row in result.result_rows:
+            model, request_count, avg_completion_tokens, total_cost_usd = row
+
+            # Flash-Lite is ~67% cheaper on input, ~84% cheaper on output
+            estimated_savings_usd = total_cost_usd * 0.75
+            estimated_savings_cents = int(estimated_savings_usd * 100)
+
+            recommendations.append({
+                "type": RecommendationType.GEMINI_FLASH_LITE_DOWNGRADE.value,
+                "title": f"Switch {model} to Gemini 2.5 Flash-Lite for short-output tasks",
+                "description": (
+                    f"Your {model} calls average {avg_completion_tokens:.0f} output tokens "
+                    f"({request_count:,} requests over {lookback_days} days). "
+                    f"Gemini 2.5 Flash-Lite costs $0.10/$0.40 per 1M tokens vs Flash's "
+                    f"$0.30/$2.50. For short-output extraction tasks, quality is comparable."
+                ),
+                "severity": "medium",
+                "estimated_savings_cents_monthly": estimated_savings_cents,
+                "estimated_savings_percentage": 75,
+                "risk_level": "low",
+                "effort": "low",
+                "evidence": {
+                    "model": model,
+                    "request_count": request_count,
+                    "avg_completion_tokens": round(avg_completion_tokens, 1),
+                    "current_monthly_cost_usd": round(total_cost_usd, 2),
+                    "suggested_model": "gemini-2.5-flash-lite",
+                },
+                "implementation_difficulty": "low",
+            })
+
+        return recommendations
+
+    async def _detect_gemini_batch_api_opportunity(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 21: Gemini Batch API opportunity.
+
+        Fires when Gemini real-time requests show high latency (p50 > 2s) and
+        high volume (>500/day), suggesting they could use the 50%-cheaper Batch API.
+        Excludes requests that already use the batch endpoint.
+        """
+        query = """
+            SELECT
+                count()                             AS request_count,
+                quantile(0.5)(latency_ms)           AS p50_latency_ms,
+                sum(total_cost_cents) / 100.0       AS total_cost_usd
+            FROM llm_requests
+            WHERE
+                workspace_id = {workspace_id:UInt32}
+                AND toDate(timestamp) >= {start_date:Date}
+                AND toDate(timestamp) < {end_date:Date}
+                AND provider = 'gemini'
+                AND endpoint NOT LIKE '%batch%'
+                AND status = 200
+            HAVING
+                request_count > {min_requests:UInt32}
+                AND p50_latency_ms > 2000
+        """
+        result = execute_query(query, {
+            "workspace_id": workspace_id,
+            "start_date": start_date,
+            "end_date": end_date,
+            "min_requests": 500 * lookback_days,
+        })
+
+        recommendations = []
+        for row in result.result_rows:
+            request_count, p50_latency_ms, total_cost_usd = row
+
+            estimated_savings_usd = total_cost_usd * 0.50
+            estimated_savings_cents = int(estimated_savings_usd * 100)
+
+            recommendations.append({
+                "type": RecommendationType.GEMINI_BATCH_API_OPPORTUNITY.value,
+                "title": "Use Gemini Batch API for 50% cost savings on non-real-time workloads",
+                "description": (
+                    f"You have {request_count:,} Gemini requests over {lookback_days} days "
+                    f"with p50 latency of {p50_latency_ms:.0f}ms — high latency suggests "
+                    f"these are not latency-sensitive. Gemini Batch API is 50% cheaper and "
+                    f"processes requests asynchronously (up to 24h SLA)."
+                ),
+                "severity": "high",
+                "estimated_savings_cents_monthly": estimated_savings_cents,
+                "estimated_savings_percentage": 50,
+                "risk_level": "medium",
+                "effort": "medium",
+                "evidence": {
+                    "request_count": request_count,
+                    "p50_latency_ms": round(p50_latency_ms, 0),
+                    "current_monthly_cost_usd": round(total_cost_usd, 2),
+                    "batch_endpoint": "/v1/gemini/batches",
+                },
+                "implementation_difficulty": "medium",
+            })
+
+        return recommendations
+
+    async def _detect_gemini_thinking_token_waste(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 22: Gemini thinking token waste.
+
+        Fires when Gemini 2.5+ models spend more tokens thinking than generating,
+        and the output is short — suggesting thinking can be disabled for simple tasks.
+        Thinking tokens are billed at the output rate.
+        """
+        query = """
+            SELECT
+                model,
+                count()                             AS request_count,
+                avg(thinking_tokens)                AS avg_thinking_tokens,
+                avg(completion_tokens)              AS avg_completion_tokens,
+                sum(total_cost_cents) / 100.0       AS total_cost_usd
+            FROM llm_requests
+            WHERE
+                workspace_id = {workspace_id:UInt32}
+                AND toDate(timestamp) >= {start_date:Date}
+                AND toDate(timestamp) < {end_date:Date}
+                AND provider = 'gemini'
+                AND model LIKE 'gemini-2.5%'
+                AND thinking_tokens > 0
+                AND status = 200
+            GROUP BY model
+            HAVING
+                request_count > 50
+                AND avg_thinking_tokens > avg_completion_tokens * 2
+                AND avg_completion_tokens < 200
+        """
+        result = execute_query(query, {
+            "workspace_id": workspace_id,
+            "start_date": start_date,
+            "end_date": end_date,
+        })
+
+        recommendations = []
+        for row in result.result_rows:
+            model, request_count, avg_thinking_tokens, avg_completion_tokens, total_cost_usd = row
+
+            thinking_fraction = (
+                avg_thinking_tokens / (avg_thinking_tokens + avg_completion_tokens)
+                if (avg_thinking_tokens + avg_completion_tokens) > 0
+                else 0
+            )
+            estimated_savings_usd = total_cost_usd * thinking_fraction * 0.9
+            estimated_savings_cents = int(estimated_savings_usd * 100)
+
+            recommendations.append({
+                "type": RecommendationType.GEMINI_THINKING_TOKEN_WASTE.value,
+                "title": f"Disable {model} thinking for simple extraction tasks",
+                "description": (
+                    f"{model} is using {avg_thinking_tokens:.0f} thinking tokens per request "
+                    f"but only generating {avg_completion_tokens:.0f} output tokens "
+                    f"({request_count:,} requests). For short-output extraction tasks, "
+                    f"thinking adds cost without quality benefit. Set "
+                    f"thinkingConfig.thinkingBudget to 0 to disable."
+                ),
+                "severity": "medium",
+                "estimated_savings_cents_monthly": estimated_savings_cents,
+                "estimated_savings_percentage": round(thinking_fraction * 90),
+                "risk_level": "low",
+                "effort": "low",
+                "evidence": {
+                    "model": model,
+                    "request_count": request_count,
+                    "avg_thinking_tokens": round(avg_thinking_tokens, 0),
+                    "avg_completion_tokens": round(avg_completion_tokens, 0),
+                    "thinking_ratio": round(thinking_fraction, 2),
+                    "current_monthly_cost_usd": round(total_cost_usd, 2),
+                },
+                "implementation_difficulty": "low",
+            })
+
+        return recommendations
+
+    async def _detect_gemini_context_caching_signal(
+        self,
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        lookback_days: int,
+    ) -> list[dict[str, Any]]:
+        """
+        Rule 23: Gemini context caching opportunity.
+
+        Fires when prompt hash duplicate rate > 15% AND average input tokens > 10,000.
+        Gemini's Context Caching reduces cached input token cost by 75%.
+        """
+        query = """
+            SELECT
+                count()                                     AS total_requests,
+                countIf(prompt_hash != '')                  AS hashed_requests,
+                uniqIf(prompt_hash, prompt_hash != '')      AS unique_hashes,
+                avg(prompt_tokens)                          AS avg_prompt_tokens,
+                sum(total_cost_cents) / 100.0               AS total_cost_usd
+            FROM llm_requests
+            WHERE
+                workspace_id = {workspace_id:UInt32}
+                AND toDate(timestamp) >= {start_date:Date}
+                AND toDate(timestamp) < {end_date:Date}
+                AND provider = 'gemini'
+                AND status = 200
+        """
+        result = execute_query(query, {
+            "workspace_id": workspace_id,
+            "start_date": start_date,
+            "end_date": end_date,
+        })
+
+        recommendations = []
+        for row in result.result_rows:
+            total_requests, hashed_requests, unique_hashes, avg_prompt_tokens, total_cost_usd = row
+
+            if hashed_requests < 100 or avg_prompt_tokens < 10_000:
+                continue
+
+            duplicate_rate = 1.0 - (unique_hashes / hashed_requests) if hashed_requests > 0 else 0
+            if duplicate_rate < 0.15:
+                continue
+
+            input_cost_fraction = 0.6
+            estimated_savings_usd = total_cost_usd * input_cost_fraction * duplicate_rate * 0.75
+            estimated_savings_cents = int(estimated_savings_usd * 100)
+
+            recommendations.append({
+                "type": RecommendationType.GEMINI_CONTEXT_CACHING_SIGNAL.value,
+                "title": "Use Gemini Context Caching — large duplicate prompts detected",
+                "description": (
+                    f"{duplicate_rate * 100:.0f}% of your Gemini requests reuse identical prompts "
+                    f"averaging {avg_prompt_tokens:.0f} input tokens. "
+                    f"Gemini Context Caching reduces cached input token cost by 75%. "
+                    f"Implement caching via the cachedContents API."
+                ),
+                "severity": "high",
+                "estimated_savings_cents_monthly": estimated_savings_cents,
+                "estimated_savings_percentage": round(duplicate_rate * 75 * input_cost_fraction),
+                "risk_level": "low",
+                "effort": "medium",
+                "evidence": {
+                    "total_requests": total_requests,
+                    "duplicate_rate_pct": round(duplicate_rate * 100, 1),
+                    "avg_prompt_tokens": round(avg_prompt_tokens, 0),
+                    "current_monthly_cost_usd": round(total_cost_usd, 2),
+                    "cache_docs_url": "https://ai.google.dev/gemini-api/docs/caching",
                 },
                 "implementation_difficulty": "medium",
             })

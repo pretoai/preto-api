@@ -172,7 +172,7 @@ class Settings(BaseSettings):
     sentry_dsn: str = ""
 
     # Pricing config
-    pricing_yaml_path: str = "../preto-proxy/configs/pricing.yaml"
+    pricing_yaml_path: str = "../preto-proxy/configs/recommendation_config.yaml"
 
     @model_validator(mode="after")
     def derive_celery_urls_from_redis(self) -> "Settings":
