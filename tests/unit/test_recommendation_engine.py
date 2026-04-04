@@ -528,7 +528,7 @@ async def test_generate_recommendations_aggregates_all_types() -> None:
         "detect_rate_limit_waste": AsyncMock(return_value=dummy_rec(RecommendationType.RATE_LIMIT_WASTE.value)),
     }
 
-    # Patch all WS3 + Phase 2 ICP detect methods (return empty so they don't hit ClickHouse)
+    # Patch all WS3 + Phase 2 ICP + Gemini detect methods (return empty so they don't hit ClickHouse)
     ws3_methods = [
         "_detect_retry_storms",
         "_detect_token_waste",
@@ -543,6 +543,10 @@ async def test_generate_recommendations_aggregates_all_types() -> None:
         "_detect_tts_model_downgrade",
         "_detect_tts_duplicate",
         "_detect_agent_run_anomaly",
+        "_detect_gemini_flash_lite_downgrade",
+        "_detect_gemini_batch_api_opportunity",
+        "_detect_gemini_thinking_token_waste",
+        "_detect_gemini_context_caching_signal",
     ]
 
     for method_name in ws3_methods:
@@ -581,6 +585,10 @@ async def test_generate_recommendations_empty_when_all_detect_empty() -> None:
         "_detect_off_peak_batch",
         "_detect_model_version_lag",
         "_detect_context_window_waste",
+        "_detect_gemini_flash_lite_downgrade",
+        "_detect_gemini_batch_api_opportunity",
+        "_detect_gemini_thinking_token_waste",
+        "_detect_gemini_context_caching_signal",
         "_detect_streaming_waste",
         "_detect_cross_provider_savings",
         "_detect_prompt_template_dedup",

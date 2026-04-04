@@ -922,6 +922,128 @@ async def detect_loop(action: str) -> bool:
     return False
 ```
 """,
+            RecommendationType.GEMINI_FLASH_LITE_DOWNGRADE.value: """
+# Implementation Guide: Gemini Flash-Lite Downgrade
+
+## Switch to Gemini 2.5 Flash-Lite for simple tasks
+```python
+from openai import OpenAI
+
+client = OpenAI(
+    api_key="YOUR_GEMINI_KEY",
+    base_url="https://proxy.preto.ai/v1/gemini-openai",
+)
+
+# Use Flash-Lite for classification / extraction (90% cheaper)
+response = client.chat.completions.create(
+    model="gemini-2.5-flash-lite",
+    messages=[{"role": "user", "content": "Classify sentiment: " + text}],
+)
+```
+
+## Route by task complexity
+```python
+def select_gemini_model(task: str) -> str:
+    simple_tasks = {"classify", "extract", "summarize_short"}
+    return "gemini-2.5-flash-lite" if task in simple_tasks else "gemini-2.5-flash"
+```
+""",
+            RecommendationType.GEMINI_BATCH_API_OPPORTUNITY.value: """
+# Implementation Guide: Gemini Batch API
+
+## Submit a batch job (50% cost reduction)
+```python
+import google.generativeai as genai
+
+genai.configure(api_key="YOUR_GEMINI_KEY")
+
+# Create inline batch — up to 50% cheaper than real-time
+batch = genai.create_batch_job(
+    model="gemini-2.5-flash",
+    requests=[
+        {"contents": [{"parts": [{"text": prompt}]}]}
+        for prompt in prompts
+    ],
+)
+
+# Poll until complete
+import time
+while batch.state.name not in ("JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED"):
+    time.sleep(30)
+    batch = genai.get_batch_job(batch.name)
+
+results = list(genai.list_batch_job_results(batch.name))
+```
+
+## Via Preto proxy (/v1/gemini/batches)
+```bash
+curl https://proxy.preto.ai/v1/gemini/batches \\
+  -H "x-goog-api-key: YOUR_GEMINI_KEY" \\
+  -H "X-Preto-Key: YOUR_PRETO_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model": "gemini-2.5-flash", "requests": [...]}'
+```
+""",
+            RecommendationType.GEMINI_THINKING_TOKEN_WASTE.value: """
+# Implementation Guide: Disable Unnecessary Thinking Tokens
+
+## Disable thinking for simple tasks
+```python
+from openai import OpenAI
+
+client = OpenAI(
+    api_key="YOUR_GEMINI_KEY",
+    base_url="https://proxy.preto.ai/v1/gemini-openai",
+)
+
+# Disable thinking for straightforward tasks
+response = client.chat.completions.create(
+    model="gemini-2.5-flash",
+    messages=[{"role": "user", "content": prompt}],
+    extra_body={"thinking_config": {"thinking_budget": 0}},
+)
+```
+
+## Use thinking selectively
+```python
+def needs_thinking(task_type: str) -> int:
+    # Return thinking budget tokens; 0 disables thinking.
+    deep_tasks = {"math", "coding", "reasoning", "analysis"}
+    return 1024 if task_type in deep_tasks else 0
+```
+""",
+            RecommendationType.GEMINI_CONTEXT_CACHING_SIGNAL.value: """
+# Implementation Guide: Gemini Context Caching
+
+## Cache a large system prompt / document
+```python
+import google.generativeai as genai
+
+genai.configure(api_key="YOUR_GEMINI_KEY")
+
+# Create a cached content object (valid for up to 1 hour by default)
+cache = genai.caching.CachedContent.create(
+    model="gemini-2.5-flash",
+    contents=[{
+        "parts": [{"text": large_system_document}],
+        "role": "user",
+    }],
+    ttl="3600s",
+)
+
+# Reuse the cache for all requests in the session
+model = genai.GenerativeModel.from_cached_content(cached_content=cache)
+response = model.generate_content("Summarize the key points.")
+```
+
+## Identify cacheable prefixes in your prompts
+```python
+# If > 50% of token budget is a fixed prefix, it's a good cache candidate
+def should_cache(system_prompt: str, avg_user_tokens: int) -> bool:
+    system_tokens = len(system_prompt) // 4  # rough estimate
+    return system_tokens > avg_user_tokens * 2
+```
+""",
         }
 
         return guides.get(recommendation_type, "Implementation guide not available.")

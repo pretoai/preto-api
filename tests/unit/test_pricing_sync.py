@@ -65,7 +65,7 @@ def test_map_entry_char_pricing_converted():
 
 @pytest.mark.unit
 def test_map_entry_provider_normalisation():
-    """vertex_ai → google; nvidia_nim → nvidia."""
+    """vertex_ai → gemini; nvidia_nim → nvidia."""
     raw_vertex = {
         "litellm_provider": "vertex_ai",
         "input_cost_per_token": 0.0000005,
@@ -73,7 +73,7 @@ def test_map_entry_provider_normalisation():
     }
     result = _map_entry("vertex_ai/gemini-pro", raw_vertex)
     assert result is not None
-    assert result["provider"] == "google"
+    assert result["provider"] == "gemini"
 
     raw_nvidia = {
         "litellm_provider": "nvidia_nim",

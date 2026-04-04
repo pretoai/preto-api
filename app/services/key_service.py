@@ -1,5 +1,6 @@
 """API key service with generation and management (Gap #11)."""
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -271,3 +272,75 @@ class KeyService:
             raise ValueError("Provider key not found")
 
         await self.key_repo.delete_provider_key(key)
+
+    async def test_provider_key(self, key_id: int) -> dict:
+        """
+        Test provider key connectivity by making a lightweight API call.
+
+        Args:
+            key_id: Provider key ID
+
+        Returns:
+            Dict with "valid" bool and optional "error" message
+
+        Raises:
+            ValueError: If key not found
+        """
+        key = await self.key_repo.get_provider_key_by_id(key_id)
+        if not key:
+            raise ValueError("Provider key not found")
+
+        api_key = decrypt_api_key(key.encrypted_key)
+        provider = key.provider
+
+        try:
+            if provider == "openai":
+                return await self._test_openai_key(api_key)
+            elif provider == "anthropic":
+                return await self._test_anthropic_key(api_key)
+            elif provider == "google":
+                return await self._test_gemini_key(api_key)
+            else:
+                # For other providers, assume valid if key is non-empty
+                return {"valid": bool(api_key), "message": "Validation not implemented for this provider"}
+        except Exception as e:
+            return {"valid": False, "error": str(e)}
+
+    async def _test_openai_key(self, api_key: str) -> dict:
+        """Validate OpenAI API key by listing models."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(
+                "https://api.openai.com/v1/models",
+                headers={"Authorization": f"Bearer {api_key}"},
+            )
+            if resp.status_code == 200:
+                return {"valid": True}
+            return {"valid": False, "error": resp.json().get("error", {}).get("message", "Invalid key")}
+
+    async def _test_anthropic_key(self, api_key: str) -> dict:
+        """Validate Anthropic API key via models endpoint."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(
+                "https://api.anthropic.com/v1/models",
+                headers={"x-api-key": api_key, "anthropic-version": "2023-06-01"},
+            )
+            if resp.status_code == 200:
+                return {"valid": True}
+            return {"valid": False, "error": "Invalid Anthropic API key"}
+
+    async def _test_gemini_key(self, api_key: str) -> dict:
+        """Validate Gemini API key by listing models."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(
+                f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}",
+            )
+            if resp.status_code == 200:
+                return {"valid": True}
+            error_msg = "Invalid Gemini API key"
+            try:
+                error_data = resp.json()
+                if "error" in error_data:
+                    error_msg = error_data["error"].get("message", error_msg)
+            except Exception:
+                pass
+            return {"valid": False, "error": error_msg}

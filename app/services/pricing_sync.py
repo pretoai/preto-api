@@ -35,9 +35,10 @@ _PROVIDER_MAP: dict[str, str] = {
     "openai": "openai",
     "text-completion-openai": "openai",
     "anthropic": "anthropic",
-    "vertex_ai": "google",
-    "vertex_ai-language-models": "google",
-    "gemini": "google",
+    "vertex_ai": "gemini",
+    "vertex_ai-language-models": "gemini",
+    "gemini": "gemini",           # Google AI Studio / Gemini API (canonical: "gemini")
+    "gemini_ai": "gemini",        # LiteLLM alias variant
     "bedrock": "bedrock",
     "bedrock_converse": "bedrock",
     "azure": "azure",
