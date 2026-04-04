@@ -11,7 +11,16 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 # Copy dependency files
 COPY pyproject.toml README.md ./
 
-# Install dependencies
+# Pre-install CPU-only torch/torchvision before the main install.
+# Without this, uv resolves torch from PyPI and pulls ~2.5 GB of NVIDIA CUDA
+# packages (nvidia-cublas, nvidia-cudnn, etc.) which exhausts CI disk space.
+# Installing from the +cpu wheel index first satisfies the torch dependency
+# so the subsequent full install skips re-downloading it.
+RUN uv pip install --system --no-cache \
+    --index-url https://download.pytorch.org/whl/cpu \
+    "torch>=2.0.0" "torchvision>=0.15.0"
+
+# Install all remaining project dependencies
 RUN uv pip install --system --no-cache .
 
 # Download spaCy model required by Presidio PII detection

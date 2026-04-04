@@ -78,6 +78,11 @@ dependencies = [
     "spacy>=3.7",
     "easyocr>=1.7",
     "Pillow>=10",
+    # CPU-only torch — avoids pulling 2 GB of NVIDIA CUDA packages on CI/prod.
+    # easyocr depends on torch; pinning the CPU wheel keeps the image ~130 MB
+    # instead of 2.5 GB. GPU inference is not needed for OCR in this service.
+    "torch>=2.0.0",
+    "torchvision>=0.15.0",
 
     #Payments
     "razorpay>=2.0.1"
@@ -99,6 +104,21 @@ dev = [
     "ipython>=8.31.0",
     "ipdb>=0.13.13",
 ]
+
+# ---------------------------------------------------------------------------
+# PyTorch CPU-only source override
+# Forces uv to pull torch/torchvision from the +cpu wheel index instead of
+# PyPI, which would otherwise download 2+ GB of NVIDIA CUDA packages.
+# The CPU wheels are sufficient for EasyOCR text extraction on the API server.
+# ---------------------------------------------------------------------------
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [build-system]
 requires = ["hatchling"]
