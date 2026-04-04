@@ -11,6 +11,7 @@
 --   003_add_routing_columns.sql       (DROP + full recreate with all columns)
 --   004_recreate_metrics_hourly.sql   (routing + TTS + context aggs)
 --   005_agent_run_summary.sql         (agent run aggregation view)
+--   009_request_trace.sql             (per-stage timestamps + headers + encrypted prompt)
 --
 -- When you add a new proxy migration, update this file to match.
 
@@ -82,7 +83,21 @@ CREATE TABLE IF NOT EXISTS llm_requests (
 
     -- Context window utilization (Phase 2 — ICP Gap 5)
     -- Percentage 0–100: prompt_tokens / model_context_window * 100
-    context_utilization_pct Float32         DEFAULT 0
+    context_utilization_pct Float32         DEFAULT 0,
+
+    -- Request Trace (migration 009)
+    -- Per-stage timestamps: milliseconds relative to request start. 0.0 = stage was skipped.
+    ts_auth_completed_ms        Float64     DEFAULT 0.0,
+    ts_pii_masking_started_ms   Float64     DEFAULT 0.0,
+    ts_pii_masking_completed_ms Float64     DEFAULT 0.0,
+    ts_upstream_sent_ms         Float64     DEFAULT 0.0,
+    ts_upstream_received_ms     Float64     DEFAULT 0.0,
+    ts_response_forwarded_ms    Float64     DEFAULT 0.0,
+    -- Client and upstream response headers (JSON, auth values redacted to "[REDACTED]")
+    request_headers_json        Nullable(String),
+    response_headers_json       Nullable(String),
+    -- Original prompt before PII masking, AES-256-GCM encrypted. NULL when PII mode != enforce.
+    prompt_content_original_encrypted Nullable(String)
 
 ) ENGINE = MergeTree()
 PARTITION BY toYYYYMM(timestamp)

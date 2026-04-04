@@ -134,7 +134,8 @@ class LogService:
             model_routed,
             routing_applied,
             routing_reason,
-            routing_confidence
+            routing_confidence,
+            CASE WHEN ts_auth_completed_ms > 0 THEN true ELSE false END AS has_trace_data
         FROM llm_requests
         WHERE {where_clause}
         ORDER BY timestamp DESC
@@ -169,6 +170,7 @@ class LogService:
                 routing_applied,
                 routing_reason,
                 routing_confidence,
+                has_trace_data,
             ) = row
 
             # Privacy enforcement (Gap #3 - respect log_prompts_and_completions setting)
@@ -197,6 +199,7 @@ class LogService:
                     "routing_applied": bool(routing_applied),
                     "routing_reason": routing_reason or None,
                     "routing_confidence": float(routing_confidence) if routing_confidence else None,
+                    "has_trace_data": bool(has_trace_data),
                 }
             )
 
@@ -310,6 +313,295 @@ class LogService:
             "routing_applied": bool(routing_applied),
             "routing_reason": routing_reason or None,
             "routing_confidence": float(routing_confidence) if routing_confidence else None,
+        }
+
+    async def get_request_trace(
+        self,
+        workspace,
+        request_id: str,
+        include_original_prompt: bool = False,
+    ) -> dict | None:
+        """
+        Build the full 5-stage request trace for a single request.
+
+        Reads all trace columns from llm_requests and llm_prompts, then
+        reconstructs the pipeline timeline from per-stage timestamps.
+        Returns None if the request is not found or has no trace data.
+
+        Args:
+            workspace: Workspace object (for privacy enforcement)
+            request_id: Request UUID string
+            include_original_prompt: If True, decrypt and include original prompt
+                before PII masking (caller must have verified Owner role).
+        """
+        from app.core.security import decrypt_api_key
+
+        ch_client = get_clickhouse_client()
+
+        # ── Main request row ──────────────────────────────────────────────────
+        row_result = ch_client.query(
+            """
+            SELECT
+                request_id,
+                timestamp,
+                provider,
+                model,
+                model_requested,
+                model_routed,
+                feature,
+                end_user_id,
+                environment,
+                status,
+                latency_ms,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
+                total_cost_cents,
+                error_message,
+                is_streaming,
+                pii_detected_count,
+                pii_entities_detected,
+                pii_entities_masked,
+                pii_entity_count,
+                document_type,
+                document_ocr_performed,
+                ts_auth_completed_ms,
+                ts_pii_masking_started_ms,
+                ts_pii_masking_completed_ms,
+                ts_upstream_sent_ms,
+                ts_upstream_received_ms,
+                ts_response_forwarded_ms,
+                request_headers_json,
+                response_headers_json,
+                prompt_content_original_encrypted
+            FROM llm_requests
+            WHERE workspace_id = {workspace_id:UInt32}
+              AND request_id   = {request_id:String}
+            LIMIT 1
+            """,
+            parameters={"workspace_id": workspace.id, "request_id": request_id},
+        )
+
+        if row_result.row_count == 0:
+            return None
+
+        r = row_result.first_row
+        (
+            req_id, timestamp, provider, model, model_requested, model_routed,
+            feature, end_user_id, environment, http_status, latency_ms,
+            prompt_tokens, completion_tokens, total_tokens, total_cost_cents,
+            error_message, is_streaming,
+            pii_detected_count, pii_entities_detected, pii_entities_masked, pii_entity_count,
+            document_type, document_ocr_performed,
+            ts_auth_ms, ts_pii_start_ms, ts_pii_end_ms,
+            ts_up_sent_ms, ts_up_recv_ms, ts_resp_fwd_ms,
+            req_headers_json, resp_headers_json,
+            prompt_encrypted,
+        ) = r
+
+        # Guard: only return trace data if timestamps are present (migration deployed)
+        if ts_auth_ms == 0.0 and ts_up_sent_ms == 0.0:
+            return None
+
+        # ── Prompt / completion from llm_prompts ──────────────────────────────
+        prompt_text = ""
+        completion_text = ""
+        if workspace.log_prompts_and_completions:
+            pr = ch_client.query(
+                """
+                SELECT prompt, completion
+                FROM llm_prompts
+                WHERE workspace_id = {workspace_id:UInt32}
+                  AND request_id   = {request_id:String}
+                LIMIT 1
+                """,
+                parameters={"workspace_id": workspace.id, "request_id": request_id},
+            )
+            if pr.row_count > 0:
+                prompt_text, completion_text = pr.first_row
+
+        # ── PII entities from pii_masking_audit (if available) ────────────────
+        pii_entities_detail: list[dict] = []
+        try:
+            ea = ch_client.query(
+                """
+                SELECT entity_type, masking_action, masking_strategy, confidence_score,
+                       entity_value_masked, rule_level
+                FROM pii_masking_audit
+                WHERE workspace_id    = {workspace_id:UInt32}
+                  AND preto_request_id = {request_id:String}
+                ORDER BY confidence_score DESC
+                """,
+                parameters={"workspace_id": workspace.id, "request_id": request_id},
+            )
+            for er in ea.result_rows:
+                pii_entities_detail.append({
+                    "type": er[0],
+                    "action": er[1],
+                    "strategy": er[2] or None,
+                    "confidence": float(er[3]),
+                    "masked_value": er[4] or None,
+                    "rule_level": er[5],
+                })
+        except Exception:
+            pass  # pii_masking_audit may not exist in all deployments
+
+        # ── Parse header JSON strings ─────────────────────────────────────────
+        import json as _json
+
+        def _parse_headers(raw: str | None) -> dict:
+            if not raw:
+                return {}
+            try:
+                return _json.loads(raw)
+            except Exception:
+                return {}
+
+        req_headers = _parse_headers(req_headers_json)
+        resp_headers = _parse_headers(resp_headers_json)
+
+        # ── Decrypt original prompt (owner-only) ──────────────────────────────
+        original_prompt: str | None = None
+        if include_original_prompt and prompt_encrypted:
+            try:
+                original_prompt = decrypt_api_key(prompt_encrypted)
+            except Exception:
+                original_prompt = None
+
+        # ── Build pipeline stages ─────────────────────────────────────────────
+        total_ms = float(latency_ms)
+
+        stages: list[dict] = []
+
+        # Stage 1: Request Received (always present)
+        stages.append({
+            "name": "request_received",
+            "display_name": "Request Received",
+            "status": "completed",
+            "started_at_ms": 0.0,
+            "completed_at_ms": 0.0,
+            "duration_ms": 0.0,
+            "details": {
+                "headers": req_headers,
+                "feature": feature or None,
+                "end_user_id": end_user_id or None,
+                "environment": environment or None,
+                "document_type": document_type or None,
+                "is_streaming": bool(is_streaming),
+            },
+        })
+
+        # Stage 2: Auth & Guardrails
+        stages.append({
+            "name": "auth_and_guardrails",
+            "display_name": "Authentication & Guardrails",
+            "status": "completed",
+            "started_at_ms": 0.0,
+            "completed_at_ms": ts_auth_ms,
+            "duration_ms": ts_auth_ms,
+            "details": {
+                "guardrails": {
+                    "pii": pii_detected_count > 0 or ts_pii_start_ms > 0,
+                },
+            },
+        })
+
+        # Stage 3: PII Masking (only when active)
+        pii_mode = None
+        if ts_pii_start_ms > 0:
+            pii_masked_count = len(pii_entities_masked) if pii_entities_masked else 0
+            pii_mode = "enforce" if pii_masked_count > 0 else "observe"
+            stages.append({
+                "name": "pii_masking",
+                "display_name": "PII Masking",
+                "status": "completed",
+                "started_at_ms": ts_pii_start_ms,
+                "completed_at_ms": ts_pii_end_ms,
+                "duration_ms": ts_pii_end_ms - ts_pii_start_ms,
+                "details": {
+                    "mode": pii_mode,
+                    "document_type": document_type or None,
+                    "entities_detected": pii_detected_count,
+                    "entities_masked": pii_masked_count,
+                    "entities": pii_entities_detail,
+                    "prompt_masked": prompt_text if workspace.log_prompts_and_completions else None,
+                    "prompt_original": original_prompt,
+                    "ocr_performed": bool(document_ocr_performed),
+                },
+            })
+
+        # Stage 4: Sent to Provider
+        provider_duration = ts_up_recv_ms - ts_up_sent_ms if ts_up_recv_ms > ts_up_sent_ms else 0.0
+        stages.append({
+            "name": "provider_request",
+            "display_name": "Sent to Provider",
+            "status": "completed" if http_status < 500 else "error",
+            "started_at_ms": ts_up_sent_ms,
+            "completed_at_ms": ts_up_recv_ms,
+            "duration_ms": provider_duration,
+            "details": {
+                "provider": provider or None,
+                "model_requested": model_requested or model,
+                "model_returned": model_routed or model,
+                "streaming": bool(is_streaming),
+                "http_status": int(http_status),
+                "input_tokens": int(prompt_tokens),
+                "output_tokens": int(completion_tokens),
+                "total_tokens": int(total_tokens),
+                "error_message": error_message or None,
+            },
+        })
+
+        # Stage 5: Response Returned
+        resp_duration = ts_resp_fwd_ms - ts_up_recv_ms if ts_resp_fwd_ms > ts_up_recv_ms else 0.0
+        stages.append({
+            "name": "response_returned",
+            "display_name": "Response Returned",
+            "status": "completed" if http_status < 400 else "error",
+            "started_at_ms": ts_up_recv_ms,
+            "completed_at_ms": ts_resp_fwd_ms,
+            "duration_ms": resp_duration,
+            "details": {
+                "http_status_returned": int(http_status),
+                "cost_usd": (total_cost_cents or 0) / 100.0,
+                "response_headers": resp_headers,
+                "completion_content": completion_text if workspace.log_prompts_and_completions else None,
+            },
+        })
+
+        # ── Latency breakdown ─────────────────────────────────────────────────
+        pii_ms = (ts_pii_end_ms - ts_pii_start_ms) if ts_pii_start_ms > 0 else 0.0
+        overhead_ms = total_ms - provider_duration
+        overhead_pct = round((overhead_ms / total_ms * 100) if total_ms > 0 else 0.0, 1)
+
+        return {
+            "request_id": str(req_id),
+            "timestamp": timestamp.isoformat() if timestamp else None,
+            "total_latency_ms": total_ms,
+            "pipeline": {"stages": stages},
+            "summary": {
+                "provider": provider or None,
+                "model": model or None,
+                "status": "success" if http_status < 400 else "error",
+                "cost_usd": (total_cost_cents or 0) / 100.0,
+                "input_tokens": int(prompt_tokens),
+                "output_tokens": int(completion_tokens),
+                "pii_detected": pii_detected_count > 0,
+                "pii_entities_count": int(pii_detected_count),
+                "pii_entities_masked": len(pii_entities_masked) if pii_entities_masked else 0,
+                "feature_tag": feature or None,
+                "document_type": document_type or None,
+                "environment": environment or None,
+            },
+            "latency_breakdown": {
+                "auth_ms": ts_auth_ms,
+                "pii_masking_ms": pii_ms,
+                "provider_ms": provider_duration,
+                "response_forwarding_ms": resp_duration,
+                "total_ms": total_ms,
+                "preto_overhead_ms": overhead_ms,
+                "preto_overhead_pct": overhead_pct,
+            },
         }
 
     async def export_request_logs(

@@ -27,6 +27,7 @@ class RequestLogResponse(BaseModel):
     routing_applied: bool = False
     routing_reason: str | None = None
     routing_confidence: float | None = None
+    has_trace_data: bool = False  # True when per-stage timestamps are present (proxy ≥ v009 migration)
 
 
 class RequestLogDetailResponse(RequestLogResponse):

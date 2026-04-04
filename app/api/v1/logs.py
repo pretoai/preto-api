@@ -14,6 +14,7 @@ from app.schemas.logs import (
     RequestLogListResponse,
     RequestLogResponse,
 )
+from app.schemas.traces import TraceResponse
 from app.services.log_service import LogService
 
 router = APIRouter(prefix="/logs", tags=["logs"])
@@ -172,6 +173,54 @@ async def get_request_log_detail(
         )
 
     return RequestLogDetailResponse(**log)
+
+
+@router.get(
+    "/{request_id}/trace",
+    response_model=TraceResponse,
+    summary="Get full request trace (pipeline visibility)",
+    description=(
+        "Returns per-stage timing, headers, PII entity list, and prompt/response content "
+        "for a single request. Owner role required to include the pre-masking original prompt."
+    ),
+)
+@require_permission("logs:read")
+async def get_request_trace(
+    request_id: str,
+    include_original_prompt: bool = False,
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
+) -> TraceResponse:
+    """
+    Get the full pipeline trace for a single request.
+
+    include_original_prompt=true is Owner-only: returns the decrypted original
+    prompt before PII masking was applied.
+    """
+    if include_original_prompt and current_member.role != "owner":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Owner role required to view original (pre-masking) prompt",
+        )
+
+    service = LogService(db)
+    trace = await service.get_request_trace(workspace, request_id, include_original_prompt)
+
+    if not trace:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Request not found or trace data unavailable (request predates trace deployment)",
+        )
+
+    return TraceResponse(**{
+        "request_id": trace["request_id"],
+        "timestamp": trace["timestamp"],
+        "total_latency_ms": trace["total_latency_ms"],
+        "pipeline": trace["pipeline"],
+        "summary": trace["summary"],
+        "latency_breakdown": trace["latency_breakdown"],
+    })
 
 
 @router.post(
