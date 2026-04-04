@@ -79,7 +79,14 @@ pipeline {
 
           uv sync --extra dev --python 3.12
           uv run --python 3.12 alembic upgrade head
-          uv run --python 3.12 pytest tests/ -v --tb=short -x
+
+          echo "=== Running unit tests ==="
+          uv run --python 3.12 pytest tests/unit/ tests/test_health.py \
+            -v --tb=short -x --timeout=60
+
+          echo "=== Running integration tests ==="
+          uv run --python 3.12 pytest tests/integration/ \
+            -v --tb=short -x --timeout=60
         '''
       }
       post {

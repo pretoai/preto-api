@@ -1,20 +1,20 @@
 """Test health check endpoint."""
 
 import pytest
-from fastapi.testclient import TestClient
+from httpx import AsyncClient
 
 
 @pytest.mark.unit
-def test_health_endpoint_exists(client: TestClient) -> None:
+async def test_health_endpoint_exists(async_client: AsyncClient) -> None:
     """Test that health endpoint is accessible."""
-    response = client.get("/api/v1/health")
+    response = await async_client.get("/api/v1/health")
     assert response.status_code == 200
 
 
 @pytest.mark.unit
-def test_health_response_structure(client: TestClient) -> None:
+async def test_health_response_structure(async_client: AsyncClient) -> None:
     """Test health endpoint response structure."""
-    response = client.get("/api/v1/health")
+    response = await async_client.get("/api/v1/health")
     data = response.json()
 
     # Check required fields
@@ -33,9 +33,9 @@ def test_health_response_structure(client: TestClient) -> None:
 
 
 @pytest.mark.unit
-def test_root_endpoint(client: TestClient) -> None:
+async def test_root_endpoint(async_client: AsyncClient) -> None:
     """Test root endpoint."""
-    response = client.get("/")
+    response = await async_client.get("/")
     assert response.status_code == 200
 
     data = response.json()
