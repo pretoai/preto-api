@@ -14,6 +14,9 @@ COPY pyproject.toml README.md ./
 # Install dependencies
 RUN uv pip install --system --no-cache .
 
+# Download spaCy model required by Presidio PII detection
+RUN python -m spacy download en_core_web_lg
+
 # Runtime stage
 FROM python:3.11-slim
 

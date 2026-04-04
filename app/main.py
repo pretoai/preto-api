@@ -34,6 +34,8 @@ from app.api.v1.cost_allocation import router as cost_allocation_router
 from app.api.v1.agent_runs import router as agent_runs_router
 from app.api.v1.routing_presets import router as routing_presets_router
 from app.api.v1.internal.pricing_registry import router as internal_pricing_router
+from app.api.v1.internal.pii import router as internal_pii_router
+from app.api.v1.pii_rules import router as pii_rules_router
 from app.api.v1.pricing_admin import router as pricing_admin_router
 import sentry_sdk
 
@@ -91,6 +93,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         print("✓ Redis connected")
     except Exception as e:
         print(f"✗ Redis connection failed: {e}")
+
+    try:
+        from app.services.pii_service import init_pii_service
+        init_pii_service(ocr_engine=settings.preto_pii_ocr_engine)
+        print("✓ PII service initialised")
+    except Exception as e:
+        print(f"✗ PII service init failed (non-fatal): {e}")
 
     print(f"✓ Environment: {settings.environment}")
     print(f"✓ Debug mode: {settings.debug}")
@@ -155,8 +164,10 @@ def create_app() -> FastAPI:
     app.include_router(cost_allocation_router, prefix=settings.api_prefix)  # Cost allocation & chargeback (WS6)
     app.include_router(agent_runs_router, prefix=settings.api_prefix)  # Agent run tracking (Phase 2 ICP)
     app.include_router(routing_presets_router, prefix=settings.api_prefix)  # Routing presets (Phase 2 ICP)
-    # Internal pricing registry — no api_prefix (served at /internal/pricing-registry)
+    app.include_router(pii_rules_router, prefix=settings.api_prefix)  # PII rules CRUD + audit (Phase 3.1)
+    # Internal routes — no api_prefix (served at /internal/*)
     app.include_router(internal_pricing_router)
+    app.include_router(internal_pii_router)  # /internal/pii/*
     app.include_router(pricing_admin_router, prefix=settings.api_prefix)
 
     # Root endpoint

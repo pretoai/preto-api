@@ -174,6 +174,10 @@ class Settings(BaseSettings):
     # Pricing config
     pricing_yaml_path: str = "../preto-proxy/configs/recommendation_config.yaml"
 
+    # PII Masking (Phase 3.1)
+    # "easyocr" — higher quality, ~1-3s/image on CPU; "tesseract" — faster, ~500ms/image
+    preto_pii_ocr_engine: Literal["easyocr", "tesseract"] = "easyocr"
+
     @model_validator(mode="after")
     def derive_celery_urls_from_redis(self) -> "Settings":
         """Derive Celery broker/backend from redis_url when still at localhost defaults."""

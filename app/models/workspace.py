@@ -13,6 +13,7 @@ from app.models.base import Base, TimestampMixin
 if TYPE_CHECKING:
     from app.models.guardrail import GuardrailConfig
     from app.models.payment_event import PaymentEvent
+    from app.models.pii_masking import DocumentType, PIIMaskingRule
     from app.models.routing import RoutingConfig
     from app.models.subscription import Subscription
     from app.models.workspace_member import WorkspaceMember
@@ -78,6 +79,12 @@ class Workspace(Base, TimestampMixin):
     tpm_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rpm_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
+    # PII Masking (Phase 3.1)
+    document_pii_masking_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default="false"
+    )
+    pii_masking_template: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
     # Status
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -98,6 +105,12 @@ class Workspace(Base, TimestampMixin):
     )
     payment_events: Mapped[list["PaymentEvent"]] = relationship(
         "PaymentEvent", back_populates="workspace", cascade="all, delete-orphan"
+    )
+    pii_masking_rules: Mapped[list["PIIMaskingRule"]] = relationship(
+        "PIIMaskingRule", back_populates="workspace", cascade="all, delete-orphan"
+    )
+    document_types: Mapped[list["DocumentType"]] = relationship(
+        "DocumentType", back_populates="workspace", cascade="all, delete-orphan"
     )
 
     @property

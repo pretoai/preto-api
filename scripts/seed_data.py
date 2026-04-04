@@ -209,6 +209,54 @@ async def seed_recommendations() -> None:
     print("✓ No seed data needed (recommendations auto-generated)")
 
 
+async def seed_pii_document_types() -> None:
+    """Seed predefined PII document types (Phase 3.1).
+
+    These are inserted for ALL workspaces (is_predefined=True). Because document_types
+    has a unique constraint on (workspace_id, type_key) we use ON CONFLICT DO NOTHING
+    so the seed is idempotent and safe to re-run.
+    """
+    print("🔐 Seeding predefined PII document types...")
+
+    predefined = [
+        ("passport", "Passport"),
+        ("pan_card", "PAN Card"),
+        ("aadhaar_card", "Aadhaar Card"),
+        ("bank_statement", "Bank Statement"),
+        ("driving_license", "Driving License"),
+        ("voter_id", "Voter ID"),
+        ("salary_slip", "Salary Slip"),
+        ("tax_return", "Tax Return (ITR)"),
+        ("insurance_policy", "Insurance Policy"),
+        ("general", "General Document"),
+    ]
+
+    from sqlalchemy import text
+
+    from app.core.database import get_db_context
+    from app.models.workspace import Workspace
+
+    async with get_db_context() as db:
+        result = await db.execute(text("SELECT id FROM workspaces"))
+        workspace_ids = [row[0] for row in result.fetchall()]
+
+        inserted = 0
+        for workspace_id in workspace_ids:
+            for type_key, display_name in predefined:
+                await db.execute(
+                    text("""
+                        INSERT INTO document_types (workspace_id, type_key, display_name, is_predefined)
+                        VALUES (:workspace_id, :type_key, :display_name, true)
+                        ON CONFLICT (workspace_id, type_key) DO NOTHING
+                    """),
+                    {"workspace_id": workspace_id, "type_key": type_key, "display_name": display_name},
+                )
+                inserted += 1
+
+        await db.commit()
+        print(f"✓ PII document types seeded ({len(predefined)} types × {len(workspace_ids)} workspaces = {inserted} rows attempted)")
+
+
 async def main() -> None:
     """Main seed function."""
     parser = argparse.ArgumentParser(description="Seed Preto API database")
@@ -224,11 +272,16 @@ async def main() -> None:
         action="store_true",
         help="Seed recommendation data",
     )
+    parser.add_argument(
+        "--pii",
+        action="store_true",
+        help="Seed predefined PII document types (Phase 3.1)",
+    )
 
     args = parser.parse_args()
 
     # If no flags, show help
-    if not any([args.all, args.pricing, args.clickhouse, args.recommendations]):
+    if not any([args.all, args.pricing, args.clickhouse, args.recommendations, args.pii]):
         parser.print_help()
         return
 
@@ -243,6 +296,9 @@ async def main() -> None:
 
     if args.all or args.recommendations:
         await seed_recommendations()
+
+    if args.all or args.pii:
+        await seed_pii_document_types()
 
     print("🎉 Seeding complete!")
 
