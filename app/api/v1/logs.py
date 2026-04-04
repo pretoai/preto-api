@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_member, get_current_workspace, get_db
+from app.core.clickhouse import execute_query
 from app.core.permissions import require_permission
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
@@ -16,6 +17,38 @@ from app.schemas.logs import (
 from app.services.log_service import LogService
 
 router = APIRouter(prefix="/logs", tags=["logs"])
+
+
+@router.get(
+    "/filter-options",
+    summary="Get distinct models and features for filter dropdowns",
+)
+@require_permission("logs:read")
+async def get_log_filter_options(
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """
+    Return all distinct model and feature values seen in this workspace's logs.
+    Used to populate filter dropdowns in the Request Logs UI.
+    """
+    result = execute_query(
+        """
+        SELECT
+            groupUniqArray(model)   AS models,
+            groupUniqArray(feature) AS features
+        FROM llm_requests
+        WHERE workspace_id = {workspace_id:UInt32}
+          AND model    != ''
+          AND feature  != ''
+        """,
+        {"workspace_id": workspace.id},
+    )
+    row = result.result_rows[0] if result.result_rows else ([], [])
+    models   = sorted(str(v) for v in row[0] if v)
+    features = sorted(str(v) for v in row[1] if v)
+    return {"models": models, "features": features}
 
 
 @router.get(
