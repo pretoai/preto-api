@@ -41,8 +41,9 @@ def _make_log_row(*, routing_applied: bool = False) -> tuple:
             1,             # routing_applied (ClickHouse UInt8)
             "rule:simple", # routing_reason
             0.92,          # routing_confidence
+            1,             # has_trace_data
         )
-    return base + ("", "", 0, "", 0.0)
+    return base + ("", "", 0, "", 0.0, 0)
 
 
 def _make_detail_row(*, routing_applied: bool = False) -> tuple:
