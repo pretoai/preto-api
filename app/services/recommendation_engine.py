@@ -1806,20 +1806,23 @@ class RecommendationEngine:
                 "implementation_difficulty": "easy",
             }]
 
-        # Fetch recent prompts
+        # Fetch recent prompts — prompt text lives in llm_prompts (GDPR-separate table)
         result = await execute_query(
             """
             SELECT
-                prompt,
-                model,
+                p.prompt,
+                r.model,
                 count() AS cnt,
-                sum(total_cost_cents) / 100.0 AS total_cost,
-                avg(prompt_tokens) AS avg_tokens
-            FROM llm_requests
-            WHERE workspace_id = {workspace_id:Int64}
-              AND toDate(timestamp) BETWEEN {start_date:Date} AND {end_date:Date}
-              AND length(prompt) > 20
-            GROUP BY prompt, model
+                sum(r.total_cost_cents) / 100.0 AS total_cost,
+                avg(r.prompt_tokens) AS avg_tokens
+            FROM llm_requests AS r
+            INNER JOIN llm_prompts AS p
+                ON r.request_id = p.request_id
+               AND r.workspace_id = p.workspace_id
+            WHERE r.workspace_id = {workspace_id:Int64}
+              AND toDate(r.timestamp) BETWEEN {start_date:Date} AND {end_date:Date}
+              AND length(p.prompt) > 20
+            GROUP BY p.prompt, r.model
             ORDER BY cnt DESC
             LIMIT {max_prompts:Int32}
             """,
@@ -2048,7 +2051,6 @@ class RecommendationEngine:
                 AND toDate(timestamp) >= {start_date:Date}
                 AND toDate(timestamp) < {end_date:Date}
                 AND provider = 'gemini'
-                AND endpoint NOT LIKE '%batch%'
                 AND status = 200
             HAVING
                 request_count > {min_requests:UInt32}
