@@ -1,6 +1,7 @@
 """Authentication API endpoints with all gaps addressed."""
 
 import secrets
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -15,12 +16,15 @@ from app.core.security import create_access_token, create_refresh_token
 from app.models.user import User
 from app.repositories.member_repo import MemberRepository
 from app.repositories.token_repo import TokenRepository
+from app.repositories.user_repo import UserRepository
 from app.schemas.auth import (
     LoginRequest,
     LoginResponse,
     LogoutRequest,
     OAuthCallbackRequest,
     OAuthCallbackResponse,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
     RefreshTokenRequest,
     RefreshTokenResponse,
     ResendVerificationRequest,
@@ -419,6 +423,66 @@ async def google_oauth_callback(
         workspace_name=workspace.name,
         redirect=redirect_url,
     )
+
+
+@router.post("/password-reset", response_model=VerificationResponse)
+async def request_password_reset(
+    data: PasswordResetRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> VerificationResponse:
+    """
+    Request a password reset email.
+
+    Always returns 200 regardless of whether the email exists (prevents enumeration).
+    """
+    user_repo = UserRepository(db)
+    user = await user_repo.get_by_email(data.email)
+
+    if user and user.password_hash:
+        token = secrets.token_urlsafe(32)
+        expires = datetime.now(UTC) + timedelta(minutes=settings.password_reset_expire_minutes)
+        await user_repo.set_reset_token(user, token, expires)
+        await db.commit()
+
+        reset_url = f"{settings.frontend_url}/reset-password?token={token}"
+        email_service = EmailService()
+        await email_service.send_password_reset_email(
+            to_email=user.email,
+            name=user.name,
+            reset_url=reset_url,
+        )
+
+    return VerificationResponse(message="If that email is registered, a reset link has been sent.")
+
+
+@router.post("/password-reset-confirm", response_model=VerificationResponse)
+async def confirm_password_reset(
+    data: PasswordResetConfirmRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> VerificationResponse:
+    """Reset password using a valid reset token."""
+    from app.core.security import hash_password
+
+    user_repo = UserRepository(db)
+    user = await user_repo.get_by_reset_token(data.token)
+
+    if not user or not user.reset_token_expires:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset token.",
+        )
+
+    if user.reset_token_expires < datetime.now(UTC):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Reset token has expired.",
+        )
+
+    user.password_hash = hash_password(data.new_password)
+    await user_repo.set_reset_token(user, None, None)
+    await db.commit()
+
+    return VerificationResponse(message="Password has been reset successfully.")
 
 
 @router.get("/oauth/github")

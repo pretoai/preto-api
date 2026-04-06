@@ -109,6 +109,23 @@ class UserRepository:
         await self.db.refresh(user)
         return user
 
+    async def get_by_reset_token(self, token: str) -> User | None:
+        """Get user by password reset token."""
+        result = await self.db.execute(
+            select(User).where(User.reset_token == token)
+        )
+        return result.scalar_one_or_none()
+
+    async def set_reset_token(
+        self, user: User, token: str | None, expires: "datetime | None"
+    ) -> User:
+        """Set or clear password reset token."""
+        user.reset_token = token
+        user.reset_token_expires = expires
+        await self.db.flush()
+        await self.db.refresh(user)
+        return user
+
     async def delete(self, user: User) -> None:
         """Delete user."""
         await self.db.delete(user)

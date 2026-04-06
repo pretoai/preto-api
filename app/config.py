@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     email_verification_grace_period_hours: int = 72
     email_verification_required: bool = True
 
+    # Password Reset
+    password_reset_expire_minutes: int = 60
+
     # Account Lockout (Progressive)
     lockout_threshold_first: int = 5
     lockout_duration_first_minutes: int = 5
