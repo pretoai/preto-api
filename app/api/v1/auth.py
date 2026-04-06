@@ -438,7 +438,7 @@ async def request_password_reset(
     user_repo = UserRepository(db)
     user = await user_repo.get_by_email(data.email)
 
-    if user and user.password_hash:
+    if user:
         token = secrets.token_urlsafe(32)
         expires = datetime.now(UTC) + timedelta(minutes=settings.password_reset_expire_minutes)
         await user_repo.set_reset_token(user, token, expires)
