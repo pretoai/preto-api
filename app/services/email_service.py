@@ -30,8 +30,8 @@ class EmailService:
         to_email: str,
         template_id: str,
         dynamic_data: dict,
-    ) -> None:
-        """Send via SendGrid Dynamic Template API."""
+    ) -> bool:
+        """Send via SendGrid Dynamic Template API. Returns True on success, False on failure."""
         from sendgrid import SendGridAPIClient
         from sendgrid.helpers.mail import Email, Mail, To
 
@@ -49,9 +49,10 @@ class EmailService:
                 f"[EMAIL] Sent dynamic template {template_id} to {to_email} "
                 f"(status={response.status_code})"
             )
+            return True
         except Exception as e:
-            print(f"[EMAIL] SendGrid dynamic template send failed to {to_email}: {e}")
-            raise
+            print(f"[EMAIL] SendGrid failed for {to_email}: {e} — falling back to SMTP")
+            return False
 
     async def _send_smtp(
         self,
@@ -101,19 +102,20 @@ class EmailService:
         """Send email verification link."""
         template_id = settings.sendgrid_template_verification
         if self._use_sendgrid(template_id):
-            await self._send_sendgrid_dynamic(
+            sent = await self._send_sendgrid_dynamic(
                 to_email=to_email,
                 template_id=template_id,
                 dynamic_data={"name": name, "verification_url": verification_url},
             )
-        else:
-            html = (
-                f"<p>Hi {name},</p>"
-                f"<p>Please verify your email: "
-                f'<a href="{verification_url}">{verification_url}</a></p>'
-                f"<p>The Preto.ai team</p>"
-            )
-            await self._send_smtp(to_email, "Verify your email - Preto.ai", html)
+            if sent:
+                return
+        html = (
+            f"<p>Hi {name},</p>"
+            f"<p>Please verify your email: "
+            f'<a href="{verification_url}">{verification_url}</a></p>'
+            f"<p>The Preto.ai team</p>"
+        )
+        await self._send_smtp(to_email, "Verify your email - Preto.ai", html)
 
     async def send_welcome_email(
         self,
@@ -126,7 +128,7 @@ class EmailService:
         """Send welcome email after successful registration."""
         template_id = settings.sendgrid_template_welcome
         if self._use_sendgrid(template_id):
-            await self._send_sendgrid_dynamic(
+            sent = await self._send_sendgrid_dynamic(
                 to_email=to_email,
                 template_id=template_id,
                 dynamic_data={
@@ -136,14 +138,15 @@ class EmailService:
                     "docs_url": docs_url,
                 },
             )
-        else:
-            html = (
-                f"<p>Hi {name}, welcome to Preto.ai!</p>"
-                f"<p>Your workspace <strong>{workspace_name}</strong> is ready.</p>"
-                f'<p><a href="{dashboard_url}">Open dashboard</a> | '
-                f'<a href="{docs_url}">Read docs</a></p>'
-            )
-            await self._send_smtp(to_email, f"Welcome to Preto.ai, {name}!", html)
+            if sent:
+                return
+        html = (
+            f"<p>Hi {name}, welcome to Preto.ai!</p>"
+            f"<p>Your workspace <strong>{workspace_name}</strong> is ready.</p>"
+            f'<p><a href="{dashboard_url}">Open dashboard</a> | '
+            f'<a href="{docs_url}">Read docs</a></p>'
+        )
+        await self._send_smtp(to_email, f"Welcome to Preto.ai, {name}!", html)
 
     async def send_password_reset_email(
         self,
@@ -154,18 +157,19 @@ class EmailService:
         """Send password reset link."""
         template_id = settings.sendgrid_template_password_reset
         if self._use_sendgrid(template_id):
-            await self._send_sendgrid_dynamic(
+            sent = await self._send_sendgrid_dynamic(
                 to_email=to_email,
                 template_id=template_id,
                 dynamic_data={"name": name, "reset_url": reset_url},
             )
-        else:
-            html = (
-                f"<p>Hi {name},</p>"
-                f'<p>Reset your password: <a href="{reset_url}">{reset_url}</a></p>'
-                f"<p>If you didn't request this, ignore this email.</p>"
-            )
-            await self._send_smtp(to_email, "Reset your password - Preto.ai", html)
+            if sent:
+                return
+        html = (
+            f"<p>Hi {name},</p>"
+            f'<p>Reset your password: <a href="{reset_url}">{reset_url}</a></p>'
+            f"<p>If you didn't request this, ignore this email.</p>"
+        )
+        await self._send_smtp(to_email, "Reset your password - Preto.ai", html)
 
     async def send_invite_email(
         self,
@@ -177,7 +181,7 @@ class EmailService:
         """Send workspace invitation."""
         template_id = settings.sendgrid_template_invite
         if self._use_sendgrid(template_id):
-            await self._send_sendgrid_dynamic(
+            sent = await self._send_sendgrid_dynamic(
                 to_email=to_email,
                 template_id=template_id,
                 dynamic_data={
@@ -186,15 +190,16 @@ class EmailService:
                     "invite_url": invite_url,
                 },
             )
-        else:
-            html = (
-                f"<p>{invited_by_name} has invited you to join "
-                f"<strong>{workspace_name}</strong> on Preto.ai.</p>"
-                f'<p><a href="{invite_url}">Accept invitation</a></p>'
-            )
-            await self._send_smtp(
-                to_email, f"You've been invited to {workspace_name} - Preto.ai", html
-            )
+            if sent:
+                return
+        html = (
+            f"<p>{invited_by_name} has invited you to join "
+            f"<strong>{workspace_name}</strong> on Preto.ai.</p>"
+            f'<p><a href="{invite_url}">Accept invitation</a></p>'
+        )
+        await self._send_smtp(
+            to_email, f"You've been invited to {workspace_name} - Preto.ai", html
+        )
 
     async def send_contact_request_email(
         self,
