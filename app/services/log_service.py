@@ -135,6 +135,7 @@ class LogService:
             routing_applied,
             routing_reason,
             routing_confidence,
+            thinking_tokens,
             CASE WHEN ts_auth_completed_ms > 0 THEN true ELSE false END AS has_trace_data
         FROM llm_requests
         WHERE {where_clause}
@@ -170,6 +171,7 @@ class LogService:
                 routing_applied,
                 routing_reason,
                 routing_confidence,
+                thinking_tokens,
                 has_trace_data,
             ) = row
 
@@ -199,6 +201,7 @@ class LogService:
                     "routing_applied": bool(routing_applied),
                     "routing_reason": routing_reason or None,
                     "routing_confidence": float(routing_confidence) if routing_confidence else None,
+                    "thinking_tokens": int(thinking_tokens) if thinking_tokens else 0,
                     "has_trace_data": bool(has_trace_data),
                 }
             )
@@ -244,7 +247,8 @@ class LogService:
             model_routed,
             routing_applied,
             routing_reason,
-            routing_confidence
+            routing_confidence,
+            thinking_tokens
         FROM llm_requests
         WHERE workspace_id = {workspace_id:UInt32}
           AND request_id = {request_id:String}
@@ -284,6 +288,7 @@ class LogService:
             routing_applied,
             routing_reason,
             routing_confidence,
+            thinking_tokens,
         ) = row
 
         # Privacy enforcement
@@ -313,6 +318,7 @@ class LogService:
             "routing_applied": bool(routing_applied),
             "routing_reason": routing_reason or None,
             "routing_confidence": float(routing_confidence) if routing_confidence else None,
+            "thinking_tokens": int(thinking_tokens) if thinking_tokens else 0,
         }
 
     async def get_request_trace(
