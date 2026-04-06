@@ -41,9 +41,10 @@ def _make_log_row(*, routing_applied: bool = False) -> tuple:
             1,             # routing_applied (ClickHouse UInt8)
             "rule:simple", # routing_reason
             0.92,          # routing_confidence
+            0,             # thinking_tokens
             1,             # has_trace_data
         )
-    return base + ("", "", 0, "", 0.0, 0)
+    return base + ("", "", 0, "", 0.0, 0, 0)
 
 
 def _make_detail_row(*, routing_applied: bool = False) -> tuple:
@@ -67,8 +68,8 @@ def _make_detail_row(*, routing_applied: bool = False) -> tuple:
         "",             # provider_request_id
     )
     if routing_applied:
-        return base + ("gpt-4", "gpt-4o-mini", 1, "rule:simple", 0.92)
-    return base + ("", "", 0, "", 0.0)
+        return base + ("gpt-4", "gpt-4o-mini", 1, "rule:simple", 0.92, 0)
+    return base + ("", "", 0, "", 0.0, 0)
 
 
 def _mock_workspace(*, privacy: bool = True) -> MagicMock:
