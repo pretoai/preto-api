@@ -11,7 +11,13 @@
 --   003_add_routing_columns.sql       (DROP + full recreate with all columns)
 --   004_recreate_metrics_hourly.sql   (routing + TTS + context aggs)
 --   005_agent_run_summary.sql         (agent run aggregation view)
+--   006_add_guardrail_columns.sql     (guardrail_status, guardrail_pii_detected, guardrail_categories)
+--   008_phase31_pii_audit.sql         (pii_masking_audit table)
 --   009_request_trace.sql             (per-stage timestamps + headers + encrypted prompt)
+--   010_add_long_context_pricing.sql  (llm_metrics_hourly backing table + MV pattern)
+--   011_add_cache_hit.sql             (cache_hit agg in hourly MV)
+--   012_add_fallback_columns.sql      (fallback_model, fallback_attempts)
+--   013_pii_metrics.sql               (pii entity columns + pii_masking_audit + hourly PII aggs)
 --
 -- When you add a new proxy migration, update this file to match.
 
@@ -66,13 +72,25 @@ CREATE TABLE IF NOT EXISTS llm_requests (
     -- Caching
     cache_hit           Bool                DEFAULT false,
 
-    -- Provider fallback
+    -- Provider fallback (migration 012)
     fallback_used       Bool                DEFAULT false,
     original_provider   LowCardinality(String) DEFAULT '',
     fallback_provider   LowCardinality(String) DEFAULT '',
+    fallback_model      LowCardinality(String) DEFAULT '',
+    fallback_attempts   UInt8               DEFAULT 0,
 
-    -- PII detection
-    pii_detected_count  UInt16              DEFAULT 0,
+    -- Content safety guardrails (migration 006)
+    guardrail_status         LowCardinality(String) DEFAULT 'none',  -- 'none'|'pass'|'flagged'|'blocked'
+    guardrail_pii_detected   UInt8               DEFAULT 0,
+    guardrail_categories     Array(String)       DEFAULT [],
+
+    -- PII detection (Phase 3.1 — migration 008)
+    pii_detected_count       UInt16              DEFAULT 0,
+    pii_entities_detected    Array(String)       DEFAULT [],
+    pii_entities_masked      Array(String)       DEFAULT [],
+    pii_entity_count         UInt16              DEFAULT 0,
+    document_type            Nullable(String),
+    document_ocr_performed   UInt8               DEFAULT 0,
 
     -- TTS / audio (Phase 2 — ICP Gap 1)
     -- For TTS requests this holds character count; for LLM requests it is 0.
@@ -150,77 +168,81 @@ SETTINGS index_granularity = 8192;
 CREATE INDEX IF NOT EXISTS idx_prompts_workspace ON llm_prompts (workspace_id) TYPE bloom_filter GRANULARITY 1;
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- Materialized view: llm_metrics_hourly
--- Pre-aggregated hourly metrics for fast dashboard queries.
--- SummingMergeTree automatically sums numeric columns on background merges.
--- Note: avg() is NOT used here — store sum+count, compute avg in app layer.
+-- Table: pii_masking_audit (migration 008)
+-- One row per PII entity detected per request. TTL 730 days for DPDP compliance.
+-- Written by preto-api pii_audit_writer.py.
 -- ─────────────────────────────────────────────────────────────────────────────
-CREATE MATERIALIZED VIEW IF NOT EXISTS llm_metrics_hourly
-ENGINE = SummingMergeTree()
+CREATE TABLE IF NOT EXISTS pii_masking_audit (
+    audit_id            UUID            DEFAULT generateUUIDv4(),
+    preto_request_id    String,
+    workspace_id        UInt32,
+    timestamp           DateTime64(3)   DEFAULT now(),
+    entity_type         LowCardinality(String),
+    entity_value_masked String,
+    entity_value_encrypted String       DEFAULT '',
+    confidence_score    Float32,
+    masking_action      LowCardinality(String),
+    rule_level          LowCardinality(String),
+    masking_strategy    LowCardinality(String),
+    document_type       LowCardinality(String) DEFAULT '',
+    feature_tag         String          DEFAULT '',
+    ocr_performed       UInt8           DEFAULT 0,
+    created_at          DateTime64(3)   DEFAULT now()
+)
+ENGINE = MergeTree()
+PARTITION BY toYYYYMM(timestamp)
+ORDER BY (workspace_id, timestamp, audit_id)
+TTL toDateTime(timestamp) + INTERVAL 730 DAY;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Table: llm_metrics_hourly (backing table pattern — migrations 010+013)
+-- Pre-aggregated hourly metrics. Written via llm_metrics_hourly_mv.
+-- SummingMergeTree sums numeric columns on background merges.
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS llm_metrics_hourly (
+    workspace_id                    UInt32,
+    hour_timestamp                  DateTime,
+    provider                        LowCardinality(String),
+    model                           LowCardinality(String),
+    request_count                   UInt64  DEFAULT 0,
+    error_count                     UInt64  DEFAULT 0,
+    total_prompt_tokens             UInt64  DEFAULT 0,
+    total_completion_tokens         UInt64  DEFAULT 0,
+    total_cost_cents                UInt64  DEFAULT 0,
+    sum_latency_ms                  UInt64  DEFAULT 0,
+    cache_hit_count                 UInt64  DEFAULT 0,
+    long_context_request_count      UInt64  DEFAULT 0,
+    -- Phase 3.1: PII masking aggregations (migration 013)
+    pii_detected_count              UInt64  DEFAULT 0,
+    pii_masked_request_count        UInt64  DEFAULT 0,
+    total_pii_entities_masked       UInt64  DEFAULT 0,
+    ocr_request_count               UInt64  DEFAULT 0
+) ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(hour_timestamp)
-ORDER BY (workspace_id, provider, model, feature, environment, hour_timestamp)
-AS
-SELECT
+ORDER BY (workspace_id, hour_timestamp, provider, model);
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS llm_metrics_hourly_mv
+TO llm_metrics_hourly
+AS SELECT
     workspace_id,
+    toStartOfHour(timestamp)                                AS hour_timestamp,
     provider,
     model,
-    model_requested,
-    feature,
-    environment,
-    toStartOfHour(timestamp)    AS hour_timestamp,
-
-    -- Volume
-    count()                     AS request_count,
-
-    -- Token aggregations
-    sum(prompt_tokens)          AS total_prompt_tokens,
-    sum(completion_tokens)      AS total_completion_tokens,
-    sum(total_tokens)           AS total_tokens,
-
-    -- Cost aggregations
-    sum(total_cost_cents)               AS total_cost_cents,
-    sum(prompt_cost_cents)              AS total_prompt_cost_cents,
-    sum(completion_cost_cents)          AS total_completion_cost_cents,
-
-    -- TTS / audio aggregations (ICP Gap 1)
-    sum(input_characters)               AS total_input_characters,
-
-    -- HTTP status breakdown
-    countIf(status >= 200 AND status < 300)  AS success_count,
-    countIf(status >= 400)                   AS error_count,
-    countIf(status = 429)                    AS rate_limit_count,
-
-    -- Routing aggregations
-    countIf(routing_applied = true)          AS routed_requests,
-    sum(total_cost_cents * toUInt32(routing_applied)) AS routed_cost_cents,
-
-    -- Cache aggregations
-    countIf(cache_hit = true)                AS cache_hit_count,
-
-    -- Streaming
-    countIf(is_streaming = true)             AS streaming_count,
-
-    -- Performance (sum+count; compute avg as sum/request_count in app)
-    sum(toUInt64(latency_ms))           AS sum_latency_ms,
-    sum(toUInt64(ttfb_ms))              AS sum_ttfb_ms,
-    max(latency_ms)                     AS max_latency_ms,
-
-    -- PII
-    sum(toUInt32(pii_detected_count))   AS total_pii_detected,
-
-    -- Context window utilization (ICP Gap 5)
-    sum(toFloat64(context_utilization_pct)) AS sum_context_utilization_pct,
-    countIf(context_utilization_pct > 80)   AS high_context_utilization_count
-
+    count()                                                 AS request_count,
+    countIf(status != 200)                                  AS error_count,
+    sum(prompt_tokens)                                      AS total_prompt_tokens,
+    sum(completion_tokens)                                  AS total_completion_tokens,
+    sum(total_cost_cents)                                   AS total_cost_cents,
+    sum(latency_ms)                                         AS sum_latency_ms,
+    countIf(cache_hit = 1)                                  AS cache_hit_count,
+    countIf(long_context_pricing_applied = 1)               AS long_context_request_count,
+    -- Phase 3.1: PII masking aggregations (migration 013)
+    countIf(guardrail_pii_detected = 1)                     AS pii_detected_count,
+    countIf(pii_entity_count > 0)                           AS pii_masked_request_count,
+    sum(toUInt64(pii_entity_count))                         AS total_pii_entities_masked,
+    countIf(document_ocr_performed = 1)                     AS ocr_request_count
 FROM llm_requests
-GROUP BY
-    workspace_id,
-    provider,
-    model,
-    model_requested,
-    feature,
-    environment,
-    hour_timestamp;
+GROUP BY workspace_id, hour_timestamp, provider, model;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Materialized view: llm_metrics_daily
