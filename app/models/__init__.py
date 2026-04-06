@@ -4,6 +4,7 @@ from app.models.alert_event import AlertEvent
 from app.models.alert_rule import AlertRule
 from app.models.cost_center import CostCenter, CostCenterMapping
 from app.models.cost_forecast import CostForecast
+from app.models.fallback import FallbackChain, FallbackTarget
 from app.models.guardrail import GuardrailConfig
 from app.models.invite import Invite
 from app.models.invite_link import InviteLink
@@ -29,6 +30,8 @@ __all__ = [
     "CostCenter",
     "CostCenterMapping",
     "CostForecast",
+    "FallbackChain",
+    "FallbackTarget",
     "GuardrailConfig",
     "Invite",
     "InviteLink",

@@ -15,6 +15,7 @@ from app.api.v1.alerts import router as alerts_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.billing import router as billing_router
 from app.api.v1.guardrails import router as guardrails_router
+from app.api.v1.fallback import router as fallback_router
 from app.api.v1.routing import router as routing_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.health import router as health_router
@@ -158,6 +159,7 @@ def create_app() -> FastAPI:
     app.include_router(workspaces_router, prefix=settings.api_prefix)  # Workspaces with deletion (Gap #2)
     app.include_router(billing_router, prefix=settings.api_prefix)  # Stripe billing with webhooks
     app.include_router(routing_router, prefix=settings.api_prefix)  # Auto-routing configuration (Phase 1)
+    app.include_router(fallback_router, prefix=settings.api_prefix)  # Fallback routing config (Gap 4)
     app.include_router(guardrails_router, prefix=settings.api_prefix)  # PII masking & guardrails (WS11)
     app.include_router(webhooks_router, prefix=settings.api_prefix)  # Webhook integrations (WS5)
     app.include_router(forecasting_router, prefix=settings.api_prefix)  # Predictive cost forecasting (WS1)
