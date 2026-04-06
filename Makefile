@@ -1,4 +1,4 @@
-.PHONY: help install dev worker beat migrate migrate-new migrate-down fix-sequences test test-unit test-integration coverage lint format typecheck check-all docker-build docker-push clean seed sendgrid-templates
+.PHONY: help install dev worker beat migrate migrate-new migrate-down fix-sequences test test-unit test-integration coverage lint format typecheck check-all docker-build docker-push clean seed seed-hiringcube-recs sendgrid-templates
 
 help:
 	@echo "Preto API - Available Commands"
@@ -115,6 +115,10 @@ docker-push:
 seed:
 	@echo "Seeding database..."
 	uv run python scripts/seed_data.py --all
+
+seed-hiringcube-recs:
+	@echo "Seeding HiringCube Gemini recommendations..."
+	PRETO_API_URL=$(PRETO_API_URL) DATABASE_URL=$(DATABASE_URL) uv run python scripts/seed_hiringcube_recommendations.py
 
 sendgrid-templates:
 	@echo "Creating SendGrid Dynamic Templates..."

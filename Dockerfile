@@ -46,6 +46,7 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 COPY app/ ./app/
 COPY alembic/ ./alembic/
 COPY alembic.ini ./
+COPY scripts/ ./scripts/
 
 # Create non-root user
 RUN useradd -m -u 1000 preto && chown -R preto:preto /app
