@@ -85,6 +85,14 @@ class Workspace(Base, TimestampMixin):
     )
     pii_masking_template: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
+    # Response Cache (Gap 3)
+    cache_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default="false"
+    )
+    cache_ttl_seconds: Mapped[int] = mapped_column(
+        Integer, default=3600, nullable=False, server_default="3600"
+    )
+
     # Status
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

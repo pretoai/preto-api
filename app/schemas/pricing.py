@@ -26,6 +26,12 @@ class PricingRegistryEntryOut(BaseModel):
     supports_reasoning: bool = False
     supports_prompt_caching: bool = False
 
+    # Gap 3.2: Context-length tiered pricing (Gemini models).
+    # Non-null when the model has a long-context threshold (e.g. Gemini 2.5 Pro/Flash).
+    long_context_input_cost_per_m: float | None = None
+    long_context_output_cost_per_m: float | None = None
+    long_context_threshold_tokens: int | None = None
+
     # Whether this entry has an active override applied
     overridden: bool = False
 

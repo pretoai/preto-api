@@ -64,6 +64,10 @@ class PricingRegistryRepo:
                 "supports_response_schema": row.supports_response_schema,
                 "supports_reasoning": row.supports_reasoning,
                 "supports_prompt_caching": row.supports_prompt_caching,
+                # Gap 3.2: Context-length tiered pricing
+                "long_context_input_cost_per_m": row.long_context_input_cost_per_m,
+                "long_context_output_cost_per_m": row.long_context_output_cost_per_m,
+                "long_context_threshold_tokens": row.long_context_threshold_tokens,
                 "overridden": False,
                 "updated_at": row.updated_at,
             }
@@ -138,6 +142,9 @@ class PricingRegistryRepo:
                 ModelPricingRegistry.supports_response_schema,
                 ModelPricingRegistry.supports_reasoning,
                 ModelPricingRegistry.supports_prompt_caching,
+                ModelPricingRegistry.long_context_input_cost_per_m,
+                ModelPricingRegistry.long_context_output_cost_per_m,
+                ModelPricingRegistry.long_context_threshold_tokens,
             )
         )
         existing: dict[str, dict] = {
@@ -160,6 +167,8 @@ class PricingRegistryRepo:
                         "supports_function_calling", "supports_vision",
                         "supports_streaming", "supports_response_schema",
                         "supports_reasoning", "supports_prompt_caching",
+                        "long_context_input_cost_per_m", "long_context_output_cost_per_m",
+                        "long_context_threshold_tokens",
                     )
                 )
                 if changed:
@@ -196,6 +205,10 @@ class PricingRegistryRepo:
                         "supports_prompt_caching": entry.get("supports_prompt_caching", False),
                         "source_url": entry.get("source_url"),
                         "litellm_raw": entry.get("litellm_raw"),
+                        # Gap 3.2: long-context tiered pricing fields
+                        "long_context_input_cost_per_m": entry.get("long_context_input_cost_per_m"),
+                        "long_context_output_cost_per_m": entry.get("long_context_output_cost_per_m"),
+                        "long_context_threshold_tokens": entry.get("long_context_threshold_tokens"),
                         "updated_at": now_iso,
                     },
                 )

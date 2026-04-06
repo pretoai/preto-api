@@ -41,7 +41,10 @@ async def _semantic_clustering() -> dict:
     try:
         async with worker_session() as db:
             result = await db.execute(
-                select(Workspace).where(Workspace.is_active == True)  # noqa: E712
+                select(Workspace).where(
+                    Workspace.is_active == True,  # noqa: E712
+                    Workspace.log_prompts == True,  # noqa: E712
+                )
             )
             workspaces = result.scalars().all()
 

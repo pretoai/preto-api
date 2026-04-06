@@ -97,7 +97,9 @@ CREATE TABLE IF NOT EXISTS llm_requests (
     request_headers_json        Nullable(String),
     response_headers_json       Nullable(String),
     -- Original prompt before PII masking, AES-256-GCM encrypted. NULL when PII mode != enforce.
-    prompt_content_original_encrypted Nullable(String)
+    prompt_content_original_encrypted Nullable(String),
+    -- Gap 3.2: Gemini context-length tiered pricing (2x rate above 200K tokens)
+    long_context_pricing_applied UInt8              DEFAULT 0
 
 ) ENGINE = MergeTree()
 PARTITION BY toYYYYMM(timestamp)

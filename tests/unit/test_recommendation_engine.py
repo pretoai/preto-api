@@ -547,6 +547,7 @@ async def test_generate_recommendations_aggregates_all_types() -> None:
         "_detect_gemini_batch_api_opportunity",
         "_detect_gemini_thinking_token_waste",
         "_detect_gemini_context_caching_signal",
+        "_detect_gemini_long_context_cost",
     ]
 
     for method_name in ws3_methods:
@@ -589,6 +590,7 @@ async def test_generate_recommendations_empty_when_all_detect_empty() -> None:
         "_detect_gemini_batch_api_opportunity",
         "_detect_gemini_thinking_token_waste",
         "_detect_gemini_context_caching_signal",
+        "_detect_gemini_long_context_cost",
         "_detect_streaming_waste",
         "_detect_cross_provider_savings",
         "_detect_prompt_template_dedup",

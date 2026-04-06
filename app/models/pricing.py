@@ -50,6 +50,13 @@ class ModelPricingRegistry(Base, TimestampMixin):
     supports_reasoning: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     supports_prompt_caching: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
+    # Gap 3.2: Context-length tiered pricing (Gemini 2.5 Pro/Flash and future models).
+    # When long_context_threshold_tokens > 0 and input_tokens > threshold,
+    # the long_context_*_per_m rates apply instead of standard rates.
+    long_context_input_cost_per_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    long_context_output_cost_per_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    long_context_threshold_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
     # Source metadata
     source_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     litellm_raw: Mapped[dict | None] = mapped_column(JSON, nullable=True)

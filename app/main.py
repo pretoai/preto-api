@@ -35,6 +35,7 @@ from app.api.v1.agent_runs import router as agent_runs_router
 from app.api.v1.routing_presets import router as routing_presets_router
 from app.api.v1.internal.pricing_registry import router as internal_pricing_router
 from app.api.v1.internal.pii import router as internal_pii_router
+from app.api.v1.internal.guardrails import router as internal_guardrails_router
 from app.api.v1.pii_rules import router as pii_rules_router
 from app.api.v1.pricing_admin import router as pricing_admin_router
 import sentry_sdk
@@ -168,6 +169,7 @@ def create_app() -> FastAPI:
     # Internal routes — no api_prefix (served at /internal/*)
     app.include_router(internal_pricing_router)
     app.include_router(internal_pii_router)  # /internal/pii/*
+    app.include_router(internal_guardrails_router)  # /internal/guardrails/*
     app.include_router(pricing_admin_router, prefix=settings.api_prefix)
 
     # Root endpoint

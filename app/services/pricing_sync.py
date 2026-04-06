@@ -68,6 +68,48 @@ def _normalize_provider(litellm_provider: str) -> str:
     return _PROVIDER_MAP.get(litellm_provider, litellm_provider or "unknown")
 
 
+# Gap 3.2: Gemini context-length tiered pricing.
+# LiteLLM does not include tiered pricing, so this is maintained as a static map.
+# Input/output rates are USD per 1M tokens (matching registry convention).
+_GEMINI_TIERED_PRICING: dict[str, dict] = {
+    "gemini-2.5-pro": {
+        "threshold": 200_000,
+        "long_input_per_m": 2.50,
+        "long_output_per_m": 20.00,
+    },
+    "gemini-2.5-flash": {
+        "threshold": 200_000,
+        "long_input_per_m": 0.60,
+        "long_output_per_m": 5.00,
+    },
+    "gemini-3-pro-preview": {
+        "threshold": 200_000,
+        "long_input_per_m": 4.00,
+        "long_output_per_m": 24.00,
+    },
+    "gemini-3-flash-preview": {
+        "threshold": 200_000,
+        "long_input_per_m": 1.00,
+        "long_output_per_m": 6.00,
+    },
+    # gemini-2.5-flash-lite: intentionally absent — no tiering (AC-4)
+}
+
+
+def _apply_gemini_tiered_pricing(model_name: str, entry: dict) -> dict:
+    """
+    Populate long_context_* fields for Gemini models that have context-length tiering.
+    Prefix-matches so versioned names (gemini-2.5-flash-001) are covered.
+    """
+    for prefix, tiers in _GEMINI_TIERED_PRICING.items():
+        if model_name.startswith(prefix):
+            entry["long_context_input_cost_per_m"] = tiers["long_input_per_m"]
+            entry["long_context_output_cost_per_m"] = tiers["long_output_per_m"]
+            entry["long_context_threshold_tokens"] = tiers["threshold"]
+            break
+    return entry
+
+
 def _model_name_from_key(litellm_key: str, litellm_provider: str) -> str:
     """
     Derive a clean model name from the LiteLLM key.
@@ -113,10 +155,11 @@ def _map_entry(litellm_key: str, raw: dict[str, Any]) -> dict[str, Any] | None:
             return None
         return float(v) * 1_000_000
 
-    return {
+    model_name = _model_name_from_key(litellm_key, litellm_provider)
+    entry = {
         "litellm_key": litellm_key,
         "provider": provider,
-        "model_name": _model_name_from_key(litellm_key, litellm_provider),
+        "model_name": model_name,
         "input_price_per_m": _per_m(input_per_token) or 0.0,
         "output_price_per_m": _per_m(output_per_token) or 0.0,
         "char_price_per_m": _per_m(char_per_char),
@@ -131,6 +174,10 @@ def _map_entry(litellm_key: str, raw: dict[str, Any]) -> dict[str, Any] | None:
         "source_url": raw.get("source"),
         "litellm_raw": raw,
     }
+    # Gap 3.2: Apply Gemini long-context tiered pricing if applicable
+    if provider == "gemini":
+        entry = _apply_gemini_tiered_pricing(model_name, entry)
+    return entry
 
 
 class PricingSyncService:

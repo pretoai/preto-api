@@ -310,8 +310,9 @@ async def update_cache_settings(
     request: UpdateCacheRequest,
     current_member: WorkspaceMember = Depends(get_current_member),
     workspace: Workspace = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
 ) -> CacheSettingsResponse:
-    """Update cache configuration. Stored in Redis for proxy consumption."""
+    """Update cache configuration. Persisted in PostgreSQL + Redis for proxy consumption."""
     redis_client = await get_redis()
     config = await _get_cache_config(redis_client, workspace.id)
 
@@ -320,6 +321,13 @@ async def update_cache_settings(
 
     key = _CACHE_CONFIG_KEY.format(ws_id=workspace.id)
     await redis_client.set(key, json.dumps(config))  # type: ignore[attr-defined]
+
+    # Also persist cache_enabled and cache_ttl_seconds in PostgreSQL
+    if "enabled" in updates:
+        workspace.cache_enabled = updates["enabled"]
+    if "ttl_seconds" in updates:
+        workspace.cache_ttl_seconds = updates["ttl_seconds"]
+    await db.commit()
 
     return CacheSettingsResponse(**config)
 
@@ -385,6 +393,26 @@ async def get_cache_stats(
         )
     except Exception:
         return CacheStatsResponse()
+
+
+@router.post(
+    "/cache/flush",
+    summary="Flush cached responses for this workspace",
+    status_code=200,
+)
+@require_permission("settings:update")
+async def flush_cache(
+    current_member: WorkspaceMember = Depends(get_current_member),
+    workspace: Workspace = Depends(get_current_workspace),
+) -> dict:
+    """
+    Flush all cached responses for the workspace by publishing to Redis pub/sub.
+    The proxy subscribes to cache:flush:{workspaceId} and deletes matching keys.
+    """
+    redis_client = await get_redis()
+    channel = f"cache:flush:{workspace.id}"
+    await redis_client.publish(channel, "flush")  # type: ignore[attr-defined]
+    return {"flushed": True, "workspace_id": workspace.id}
 
 
 # External Integrations (Fix 7)

@@ -170,6 +170,10 @@ class RecommendationEngine:
         recommendations.extend(
             await self._detect_gemini_context_caching_signal(workspace_id, start_date, end_date, lookback_days)
         )
+        # Rule 24: Gemini long-context cost alert (Gap 3.2)
+        recommendations.extend(
+            await self._detect_gemini_long_context_cost(workspace_id, start_date, end_date, lookback_days)
+        )
 
         # RC-07: Deduplicate across rules — if multiple rules produce the same
         # (type, title) keep the one with the highest estimated savings.
@@ -1755,6 +1759,69 @@ class RecommendationEngine:
             })
         return recommendations
 
+    # ── Code snippets for semantic caching implementation guide ──────────────
+    _PYTHON_CACHE_SNIPPET = """\
+import hashlib, json
+from functools import lru_cache
+
+# Simple exact-match cache using dict (swap for Redis in production)
+_cache: dict[str, str] = {}
+
+def cached_llm_call(client, model: str, messages: list[dict]) -> str:
+    key = hashlib.sha256(json.dumps(messages, sort_keys=True).encode()).hexdigest()
+    if key in _cache:
+        return _cache[key]
+    response = client.chat.completions.create(model=model, messages=messages)
+    result = response.choices[0].message.content
+    _cache[key] = result
+    return result
+"""
+
+    _NODEJS_CACHE_SNIPPET = """\
+const crypto = require('crypto');
+
+const cache = new Map();
+
+async function cachedLlmCall(client, model, messages) {
+  const key = crypto
+    .createHash('sha256')
+    .update(JSON.stringify(messages))
+    .digest('hex');
+  if (cache.has(key)) return cache.get(key);
+  const response = await client.chat.completions.create({ model, messages });
+  const result = response.choices[0].message.content;
+  cache.set(key, result);
+  return result;
+}
+"""
+
+    _GO_CACHE_SNIPPET = """\
+import (
+    "crypto/sha256"
+    "encoding/json"
+    "fmt"
+    "sync"
+)
+
+var (
+    mu    sync.RWMutex
+    cache = make(map[string]string)
+)
+
+func CachedLLMCall(client *openai.Client, model string, messages []openai.ChatCompletionMessage) (string, error) {
+    b, _ := json.Marshal(messages)
+    key := fmt.Sprintf("%x", sha256.Sum256(b))
+    mu.RLock()
+    if v, ok := cache[key]; ok { mu.RUnlock(); return v, nil }
+    mu.RUnlock()
+    resp, err := client.CreateChatCompletion(ctx, openai.ChatCompletionRequest{Model: model, Messages: messages})
+    if err != nil { return "", err }
+    result := resp.Choices[0].Message.Content
+    mu.Lock(); cache[key] = result; mu.Unlock()
+    return result, nil
+}
+"""
+
     async def detect_semantic_clustering(
         self,
         workspace_id: int,
@@ -1948,6 +2015,11 @@ class RecommendationEngine:
                     "clusters": cluster_details,
                 },
                 "implementation_difficulty": "medium",
+                "implementation_guide": (
+                    "### Python\n```python\n" + self._PYTHON_CACHE_SNIPPET + "```\n\n"
+                    "### Node.js\n```javascript\n" + self._NODEJS_CACHE_SNIPPET + "```\n\n"
+                    "### Go\n```go\n" + self._GO_CACHE_SNIPPET + "```"
+                ),
             })
 
         return recommendations
@@ -2251,3 +2323,90 @@ class RecommendationEngine:
             })
 
         return recommendations
+
+    # ── Rule 24: Gemini Long-Context Cost Alert (Gap 3.2) ────────────────────
+
+    async def _detect_gemini_long_context_cost(
+        self,
+        workspace_id: str,
+        start_date: "date",
+        end_date: "date",
+        lookback_days: int,
+    ) -> list[dict]:
+        """
+        Rule 24: Flag when Gemini requests are hitting the 2x long-context pricing tier.
+
+        Detection: provider = 'gemini' AND prompt_tokens > 200000 in the lookback window.
+        Triggers when: > 20% of Gemini requests hit the long-context threshold.
+
+        Savings: extra_cost = long_context_cost / 2 (reducing 2x rate to 1x).
+        """
+        query = """
+            SELECT
+                count()                                          AS total_requests,
+                countIf(prompt_tokens > 200000)                  AS long_context_requests,
+                sumIf(total_cost_cents, prompt_tokens > 200000) / 100.0  AS long_context_cost_usd,
+                avgIf(prompt_tokens, prompt_tokens > 200000)     AS avg_long_context_tokens
+            FROM llm_requests
+            WHERE workspace_id = %(workspace_id)s
+              AND provider = 'gemini'
+              AND timestamp >= %(start_date)s
+              AND timestamp < %(end_date)s
+        """
+        result = execute_query(query, {
+            "workspace_id": workspace_id,
+            "start_date": start_date,
+            "end_date": end_date,
+        })
+
+        if not result or not result.result_rows:
+            return []
+
+        row = result.result_rows[0]
+        total_requests, long_context_requests, long_context_cost, avg_lc_tokens = row
+
+        if total_requests < 10 or long_context_requests < 5:
+            return []
+
+        long_context_rate = long_context_requests / total_requests if total_requests > 0 else 0
+        if long_context_rate < 0.20:
+            return []
+
+        extra_cost_usd = long_context_cost / 2.0
+        monthly_extra_cost = extra_cost_usd * (30 / lookback_days)
+
+        if monthly_extra_cost < 5.0:
+            return []
+
+        if monthly_extra_cost > 500:
+            severity = "high"
+        elif monthly_extra_cost > 100:
+            severity = "medium"
+        else:
+            severity = "low"
+
+        return [{
+            "type": RecommendationType.GEMINI_LONG_CONTEXT_COST.value,
+            "title": "Gemini requests are hitting the 2x long-context pricing tier",
+            "description": (
+                f"{long_context_rate * 100:.0f}% of your Gemini requests exceed 200K input tokens "
+                f"and are billed at the 2x long-context rate. "
+                f"Compressing prompts below the threshold could save ~${monthly_extra_cost:.0f}/month."
+            ),
+            "severity": severity,
+            "estimated_savings_cents_monthly": int(monthly_extra_cost * 100),
+            "estimated_savings_percentage": 50,
+            "risk_level": "low",
+            "effort": "medium",
+            "evidence": {
+                "total_gemini_requests": total_requests,
+                "long_context_requests": long_context_requests,
+                "long_context_rate_pct": round(long_context_rate * 100, 1),
+                "long_context_cost_usd": round(long_context_cost, 2),
+                "extra_cost_from_tiered_pricing_usd": round(extra_cost_usd, 2),
+                "avg_long_context_input_tokens": int(avg_lc_tokens or 0),
+                "threshold_tokens": 200_000,
+                "pricing_multiplier": 2.0,
+            },
+            "implementation_difficulty": "medium",
+        }]

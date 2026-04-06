@@ -1044,6 +1044,69 @@ def should_cache(system_prompt: str, avg_user_tokens: int) -> bool:
     return system_tokens > avg_user_tokens * 2
 ```
 """,
+            RecommendationType.GEMINI_LONG_CONTEXT_COST.value: """
+# Implementation Guide: Gemini Long-Context Cost Optimisation
+
+Gemini Pro and Flash charge **2× the standard rate** for requests where input tokens exceed
+200,000 tokens. Keeping inputs below this threshold halves your per-request cost.
+
+## Compress or paginate long documents
+
+```python
+import tiktoken  # or google.generativeai token counter
+
+MAX_SAFE_TOKENS = 190_000  # 10K safety margin below the 200K threshold
+
+def truncate_context(text: str, model: str = "gemini-2.5-flash") -> str:
+    # Rough estimate: 1 token ≈ 4 characters for English text
+    estimated_tokens = len(text) // 4
+    if estimated_tokens <= MAX_SAFE_TOKENS:
+        return text
+    # Keep first MAX_SAFE_TOKENS * 4 characters
+    return text[: MAX_SAFE_TOKENS * 4]
+
+response = client.chat.completions.create(
+    model="gemini-2.5-flash",
+    messages=[{"role": "user", "content": truncate_context(long_document)}],
+)
+```
+
+## Use Gemini Context Caching for large fixed prefixes
+
+If you have a large, reusable system prompt or document that pushes you over 200K, cache it
+instead of re-sending it each turn:
+
+```python
+import google.generativeai as genai
+
+genai.configure(api_key="YOUR_GEMINI_KEY")
+
+# Cache the large context once — billed at 0.25x standard rate
+cache = genai.caching.CachedContent.create(
+    model="models/gemini-2.5-flash",
+    contents=[{"parts": [{"text": large_document}], "role": "user"}],
+    ttl="3600s",
+)
+model = genai.GenerativeModel.from_cached_content(cached_content=cache)
+response = model.generate_content("Summarize the key risks.")
+```
+
+## Split large requests into chunks
+
+```python
+def process_in_chunks(document: str, chunk_chars: int = 600_000) -> list[str]:
+    \"\"\"Process a long document in chunks that stay under 200K tokens.\"\"\"
+    chunks = [document[i:i + chunk_chars] for i in range(0, len(document), chunk_chars)]
+    results = []
+    for chunk in chunks:
+        resp = client.chat.completions.create(
+            model="gemini-2.5-flash",
+            messages=[{"role": "user", "content": f"Analyse this section:\\n{chunk}"}],
+        )
+        results.append(resp.choices[0].message.content)
+    return results
+```
+""",
         }
 
         return guides.get(recommendation_type, "Implementation guide not available.")
