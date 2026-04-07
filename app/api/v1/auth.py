@@ -445,12 +445,15 @@ async def request_password_reset(
         await db.commit()
 
         reset_url = f"{settings.frontend_url}/reset-password?token={token}"
-        email_service = EmailService()
-        await email_service.send_password_reset_email(
-            to_email=user.email,
-            name=user.name,
-            reset_url=reset_url,
-        )
+        try:
+            email_service = EmailService()
+            await email_service.send_password_reset_email(
+                to_email=user.email,
+                name=user.name,
+                reset_url=reset_url,
+            )
+        except Exception as e:
+            print(f"[EMAIL] Password reset email failed for {user.email}: {e}")
 
     return VerificationResponse(message="If that email is registered, a reset link has been sent.")
 
