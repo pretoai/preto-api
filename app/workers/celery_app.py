@@ -73,6 +73,9 @@ celery_app.autodiscover_tasks(
         "app.workers.tasks.chargeback_task",
         "app.workers.tasks.daily_digest_task",
         "app.workers.tasks.forecast_accuracy_task",
+        "app.workers.tasks.dev_recommendation_task",
+        "app.workers.tasks.developer_digest_task",
+        "app.workers.tasks.weekly_digest_task",
         "app.workers.ml_tasks",
         "app.workers.pricing_tasks",
     ]
@@ -189,6 +192,31 @@ celery_app.conf.beat_schedule = {
     "send-daily-slack-digest": {
         "task": "app.workers.tasks.daily_digest_task.send_daily_digest_task",
         "schedule": crontab(hour=7, minute=0),
+    },
+    # Developer recommendation detection — daily at 03:30 UTC (7-day lookback)
+    "detect-dev-recommendations": {
+        "task": "app.workers.tasks.dev_recommendation_task.detect_dev_recommendations_task",
+        "schedule": crontab(hour=3, minute=30),
+    },
+    # Weekly developer recommendation detection — Sunday 04:00 UTC (14-day lookback, P1+P2 rules)
+    "detect-dev-recommendations-weekly": {
+        "task": "app.workers.tasks.dev_recommendation_task.detect_dev_recommendations_weekly_task",
+        "schedule": crontab(day_of_week=0, hour=4, minute=0),
+    },
+    # Monthly developer recommendation detection — 1st of month 05:05 UTC (P3 behavioral rules)
+    "detect-dev-recommendations-monthly": {
+        "task": "app.workers.tasks.dev_recommendation_task.detect_dev_recommendations_monthly_task",
+        "schedule": crontab(day_of_month=1, hour=5, minute=5),
+    },
+    # Daily developer usage digest — 08:00 UTC
+    "send-daily-dev-digest": {
+        "task": "app.workers.tasks.developer_digest_task.send_daily_dev_digest",
+        "schedule": crontab(hour=8, minute=0),
+    },
+    # Weekly developer digest — Monday 08:00 UTC
+    "generate-weekly-dev-digests": {
+        "task": "app.workers.tasks.weekly_digest_task.generate_weekly_dev_digests_task",
+        "schedule": crontab(day_of_week=1, hour=8, minute=0),
     },
     # LiteLLM pricing sync — 03:15 UTC daily (offset from 03:00 recommendation task)
     "sync-litellm-pricing": {

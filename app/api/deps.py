@@ -246,6 +246,72 @@ async def get_current_member(
     return member
 
 
+async def get_daemon_workspace(
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Workspace:
+    """Authenticate the preto daemon using a pk_live_* API key.
+
+    The daemon sends its API key as: Authorization: Bearer pk_live_abc123...
+    We distinguish daemon keys from JWT tokens by the 'pk_live_' prefix, then
+    perform a SHA-256 hash lookup against preto_api_keys — the same mechanism
+    the proxy uses via X-Preto-Key.
+
+    Args:
+        credentials: HTTP Bearer token (must start with 'pk_live_')
+        db: Database session
+
+    Returns:
+        Workspace associated with the API key
+
+    Raises:
+        HTTPException 401: If key is missing, malformed, or not found
+        HTTPException 403: If the key is revoked or workspace inactive
+    """
+    from app.core.security import hash_api_key
+    from app.models.preto_api_key import PretoAPIKey
+
+    token = credentials.credentials
+
+    # Daemon API keys always begin with 'pk_live_' or 'pk_test_'
+    if not (token.startswith("pk_live_") or token.startswith("pk_test_")):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid daemon API key format",
+        )
+
+    key_hash = hash_api_key(token)
+    result = await db.execute(
+        select(PretoAPIKey).where(PretoAPIKey.key_hash == key_hash)
+    )
+    api_key = result.scalar_one_or_none()
+
+    if api_key is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="API key not found",
+        )
+
+    if not api_key.is_active or api_key.revoked_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="API key has been revoked",
+        )
+
+    workspace_result = await db.execute(
+        select(Workspace).where(Workspace.id == api_key.workspace_id)
+    )
+    workspace = workspace_result.scalar_one_or_none()
+
+    if workspace is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace not found",
+        )
+
+    return workspace
+
+
 async def get_optional_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
     db: Annotated[AsyncSession, Depends(get_db)],

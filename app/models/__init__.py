@@ -1,5 +1,10 @@
 """Database models."""
 
+from app.models.developer_project import DeveloperProject
+from app.models.dev_recommendation import DevRecommendation
+from app.models.dev_recommendation_rule import DevRecommendationRule
+from app.models.developer_profile import DeveloperProfile
+from app.models.weekly_digest import WeeklyDigest
 from app.models.alert_event import AlertEvent
 from app.models.alert_rule import AlertRule
 from app.models.cost_center import CostCenter, CostCenterMapping
@@ -25,6 +30,11 @@ from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
 
 __all__ = [
+    "DeveloperProject",
+    "DevRecommendation",
+    "DevRecommendationRule",
+    "DeveloperProfile",
+    "WeeklyDigest",
     "AlertEvent",
     "AlertRule",
     "CostCenter",

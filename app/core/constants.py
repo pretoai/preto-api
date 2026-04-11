@@ -1,7 +1,58 @@
 """Application constants and enums."""
 
+import os
 from enum import StrEnum
 from typing import Any
+
+# ---------------------------------------------------------------------------
+# Developer rule engine configuration (Step 4)
+# ---------------------------------------------------------------------------
+
+DEVELOPER_RULE_CONFIG = {
+    # Minimum raw events before any rule fires (avoids noise on new users)
+    "min_events_for_rules": 20,
+    # Minimum sessions before nightly/weekly rules fire
+    "min_sessions_for_weekly_rules": 5,
+    # Context Management thresholds
+    "context_bloat_threshold_pct": 80,
+    "long_session_threshold_turns": 20,
+    "no_compact_min_turns": 15,
+    "no_compact_context_pct": 60,
+    "multi_task_dir_threshold": 3,
+    "expensive_tool_output_tokens": 5000,
+    "subagent_underuse_min_files": 10,
+    "auto_compaction_repeated_sessions": 3,
+    # File Analysis thresholds
+    "redundant_read_threshold": 3,
+    "full_file_input_output_ratio": 10,
+    "full_file_max_output_tokens": 2000,
+    "codebase_scan_min_reads": 10,
+    "codebase_scan_max_writes": 3,
+    "unscoped_min_file_events": 15,
+    "large_log_token_threshold": 10000,
+    "startup_context_high_threshold": 8000,
+    "startup_context_ratio": 3.0,
+    # Peak Hours thresholds (UTC)
+    "peak_hours_utc_start": 12,   # 5am PT
+    "peak_hours_utc_end": 18,     # 11am PT
+    "peak_usage_threshold_pct": 60,
+    "peak_cache_rebuild_write_tokens": 5000,
+    "peak_cache_rebuild_read_tokens": 1000,
+    "cache_rate_drop_threshold_pct": 20,
+    # Billing / Account thresholds
+    "api_billing_event_pct_threshold": 80,
+    "stale_key_billing_pct": 95,
+}
+
+# ---------------------------------------------------------------------------
+# Feature flags — override via environment variables
+# ---------------------------------------------------------------------------
+
+FEATURE_DEVELOPER_TELEMETRY = os.getenv("PRETO_FEATURE_DEVELOPER_TELEMETRY", "true") == "true"
+FEATURE_DEVELOPER_DASHBOARD = os.getenv("PRETO_FEATURE_DEVELOPER_DASHBOARD", "true") == "true"
+FEATURE_DEVELOPER_RECOMMENDATIONS = os.getenv("PRETO_FEATURE_DEVELOPER_RECOMMENDATIONS", "true") == "true"
+FEATURE_DEVELOPER_DIGEST = os.getenv("PRETO_FEATURE_DEVELOPER_DIGEST", "true") == "true"
+FEATURE_SESSION_END_RULES = os.getenv("PRETO_FEATURE_SESSION_END_RULES", "true") == "true"
 
 
 class PlanTier(StrEnum):

@@ -39,6 +39,8 @@ from app.api.v1.internal.pii import router as internal_pii_router
 from app.api.v1.internal.guardrails import router as internal_guardrails_router
 from app.api.v1.pii_rules import router as pii_rules_router
 from app.api.v1.pricing_admin import router as pricing_admin_router
+from app.api.v1.telemetry import router as telemetry_router
+from app.api.v1.developer import router as developer_router
 import sentry_sdk
 
 from app.config import settings
@@ -173,6 +175,8 @@ def create_app() -> FastAPI:
     app.include_router(internal_pii_router)  # /internal/pii/*
     app.include_router(internal_guardrails_router)  # /internal/guardrails/*
     app.include_router(pricing_admin_router, prefix=settings.api_prefix)
+    app.include_router(telemetry_router, prefix=settings.api_prefix)   # Daemon telemetry ingest
+    app.include_router(developer_router, prefix=settings.api_prefix)   # Developer intelligence UI
 
     # Root endpoint
     @app.get("/")

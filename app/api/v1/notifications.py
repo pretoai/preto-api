@@ -1,10 +1,14 @@
 """Notification endpoints for bell & badges (Gap #4 CRITICAL)."""
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import HTMLResponse
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_member, get_current_user, get_current_workspace, get_db
 from app.core.permissions import require_permission
+from app.core.security import decode_unsubscribe_token
+from app.models.developer_profile import DeveloperProfile
 from app.models.user import User
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
@@ -130,3 +134,50 @@ async def acknowledge_all_notifications(
     count = await service.acknowledge_all_notifications(workspace.id, current_user.id)
 
     return NotificationAcknowledgeAllResponse(count=count)
+
+
+@router.get(
+    "/unsubscribe/{token}",
+    response_class=HTMLResponse,
+    summary="One-click email unsubscribe",
+    description="Validates HMAC token and sets digest_enabled=False for the user.",
+    include_in_schema=False,
+)
+async def unsubscribe_digest(
+    token: str,
+    db: AsyncSession = Depends(get_db),
+) -> HTMLResponse:
+    """One-click unsubscribe from digest emails.
+
+    No authentication required — the HMAC token acts as proof of identity.
+    """
+    user_id = decode_unsubscribe_token(token)
+    if user_id is None:
+        return HTMLResponse(
+            content=(
+                "<html><body style='font-family:sans-serif;padding:40px;'>"
+                "<h2>Invalid or expired link</h2>"
+                "<p>This unsubscribe link is not valid. "
+                "<a href='https://app.preto.ai/settings/developer'>Manage preferences</a>.</p>"
+                "</body></html>"
+            ),
+            status_code=400,
+        )
+
+    await db.execute(
+        update(DeveloperProfile)
+        .where(DeveloperProfile.user_id == user_id)
+        .values(digest_enabled=False)
+    )
+    await db.commit()
+
+    return HTMLResponse(
+        content=(
+            "<html><body style='font-family:sans-serif;padding:40px;'>"
+            "<h2>✓ Unsubscribed</h2>"
+            "<p>You won't receive Preto digest emails anymore.</p>"
+            "<p><a href='https://app.preto.ai/settings/developer'>"
+            "Re-enable in Settings</a> if you change your mind.</p>"
+            "</body></html>"
+        )
+    )

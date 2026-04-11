@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Preto: You may be paying double for Claude Code</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f5f5f5;">
+    <table role="presentation" style="width: 100%; border-collapse: collapse;">
+        <tr>
+            <td align="center" style="padding: 40px 0;">
+                <table role="presentation" style="width: 600px; border-collapse: collapse; background-color: #ffffff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); border-top: 4px solid #dc2626;">
+
+                    <!-- Header -->
+                    <tr>
+                        <td style="padding: 32px 40px 8px; text-align: center;">
+                            <h1 style="margin: 0 0 4px; font-size: 22px; font-weight: 700; color: #1a1a1a;">Preto.ai</h1>
+                        </td>
+                    </tr>
+
+                    <!-- Alert Banner -->
+                    <tr>
+                        <td style="padding: 0 40px;">
+                            <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 8px;">
+                                <tr>
+                                    <td style="padding: 16px 20px;">
+                                        <p style="margin: 0; font-size: 16px; font-weight: 700; color: #dc2626;">⚠️ Billing Alert</p>
+                                        <p style="margin: 6px 0 0; font-size: 14px; color: #991b1b; line-height: 1.5;">
+                                            Preto detected that your Claude Code sessions are being billed at
+                                            <strong>API pay-as-you-go rates</strong> instead of using your
+                                            <strong>{{ plan_name }}</strong> subscription.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Greeting + Context -->
+                    <tr>
+                        <td style="padding: 24px 40px 0;">
+                            <p style="margin: 0; font-size: 15px; color: #374151; line-height: 1.6;">
+                                Hi {{ user_name }},
+                            </p>
+                            <p style="margin: 10px 0 0; font-size: 15px; color: #374151; line-height: 1.6;">
+                                This happens when <code style="background: #f3f4f6; padding: 2px 6px; border-radius: 4px; font-size: 13px; color: #1a1a1a;">ANTHROPIC_API_KEY</code>
+                                is set in your environment, which overrides your subscription billing.
+                                Claude Code prioritizes the environment variable over your logged-in account.
+                            </p>
+                            {% if estimated_extra_cost_usd and estimated_extra_cost_usd != '—' %}
+                            <p style="margin: 12px 0 0; font-size: 15px; font-weight: 600; color: #dc2626;">
+                                Estimated extra cost this week: ${{ estimated_extra_cost_usd }}
+                            </p>
+                            {% endif %}
+                        </td>
+                    </tr>
+
+                    <!-- Fix Instructions -->
+                    <tr>
+                        <td style="padding: 24px 40px 0;">
+                            <p style="margin: 0 0 12px; font-size: 14px; font-weight: 700; color: #1a1a1a; text-transform: uppercase; letter-spacing: 0.04em;">How to fix (2 minutes)</p>
+                            <table role="presentation" style="width: 100%; border-collapse: collapse;">
+                                {% for step in [
+                                    ('1', 'Open your terminal'),
+                                    ('2', 'Run: <code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px;">echo $ANTHROPIC_API_KEY</code> — if it prints a key, proceed'),
+                                    ('3', 'Unset the variable: <code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px;">unset ANTHROPIC_API_KEY</code>'),
+                                    ('4', 'Remove it from your shell config (<code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px;">~/.zshrc</code> or <code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px;">~/.bashrc</code>)'),
+                                    ('5', 'Verify: <code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px;">claude /status</code> — should show subscription auth')
+                                ] %}
+                                <tr>
+                                    <td style="padding: 8px 0; vertical-align: top;">
+                                        <table role="presentation" style="width: 100%; border-collapse: collapse;">
+                                            <tr>
+                                                <td style="width: 28px; vertical-align: top; padding-top: 1px;">
+                                                    <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background-color: #2563eb; color: #ffffff; font-size: 12px; font-weight: 700;">{{ step[0] }}</span>
+                                                </td>
+                                                <td style="padding-left: 10px; font-size: 14px; color: #374151; line-height: 1.5;">{{ step[1] }}</td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Why Section -->
+                    <tr>
+                        <td style="padding: 20px 40px 0;">
+                            <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #f8fafc; border-radius: 6px; border: 1px solid #e5e7eb;">
+                                <tr>
+                                    <td style="padding: 14px 16px;">
+                                        <p style="margin: 0; font-size: 13px; font-weight: 600; color: #374151;">Why does this happen?</p>
+                                        <p style="margin: 6px 0 0; font-size: 13px; color: #6b7280; line-height: 1.5;">
+                                            Many developers set <code style="background:#e5e7eb;padding:1px 4px;border-radius:3px;font-size:12px;">ANTHROPIC_API_KEY</code>
+                                            for testing or for other tools (custom scripts, libraries) and forget to unset it.
+                                            Claude Code prioritizes the environment variable over subscription auth.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- CTA -->
+                    <tr>
+                        <td style="padding: 24px 40px;">
+                            <table role="presentation">
+                                <tr>
+                                    <td style="border-radius: 6px; background-color: #2563eb;">
+                                        <a href="{{ dashboard_url }}" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 600; color: #ffffff; text-decoration: none;">
+                                            View on Dashboard →
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Footer -->
+                    <tr>
+                        <td style="padding: 16px 40px 28px; text-align: center; border-top: 1px solid #e5e7eb;">
+                            <p style="margin: 0; font-size: 12px; color: #9ca3af; line-height: 1.6;">
+                                You won't receive this alert again for 7 days.<br>
+                                <a href="{{ suppress_url }}" style="color: #6b7280; text-decoration: underline;">This isn't relevant to me</a>
+                                &nbsp;·&nbsp;
+                                <a href="https://app.preto.ai/settings/developer" style="color: #6b7280; text-decoration: underline;">Manage notifications</a>
+                                &nbsp;·&nbsp;
+                                © 2026 Preto.ai
+                            </p>
+                        </td>
+                    </tr>
+
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

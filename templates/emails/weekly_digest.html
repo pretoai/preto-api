@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your AI week: {{ session_count }} sessions</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f5f5f5;">
+    <table role="presentation" style="width: 100%; border-collapse: collapse;">
+        <tr>
+            <td align="center" style="padding: 40px 0;">
+                <table role="presentation" style="width: 600px; border-collapse: collapse; background-color: #ffffff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+
+                    <!-- Header -->
+                    <tr>
+                        <td style="padding: 40px 40px 10px; text-align: center;">
+                            <h1 style="margin: 0 0 4px; font-size: 24px; font-weight: 700; color: #1a1a1a;">Preto.ai</h1>
+                            <p style="margin: 0; font-size: 13px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em;">Developer Weekly Digest</p>
+                        </td>
+                    </tr>
+
+                    <!-- Week Label -->
+                    <tr>
+                        <td style="padding: 16px 40px 0;">
+                            <p style="margin: 0; font-size: 15px; color: #374151;">Hi {{ user_name }},</p>
+                            <p style="margin: 8px 0 0; font-size: 15px; color: #374151;">
+                                Here's your AI coding week at a glance
+                                <span style="color: #6b7280;">({{ week_label }})</span>.
+                            </p>
+                        </td>
+                    </tr>
+
+                    <!-- KPI Stats Grid -->
+                    <tr>
+                        <td style="padding: 24px 40px 0;">
+                            <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #f8fafc; border-radius: 8px; border: 1px solid #e5e7eb;">
+                                <tr>
+                                    <td style="padding: 20px; border-right: 1px solid #e5e7eb; text-align: center; width: 33%;">
+                                        <p style="margin: 0; font-size: 28px; font-weight: 700; color: #1a1a1a; font-variant-numeric: tabular-nums;">{{ session_count }}</p>
+                                        <p style="margin: 4px 0 0; font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em;">Sessions</p>
+                                    </td>
+                                    <td style="padding: 20px; border-right: 1px solid #e5e7eb; text-align: center; width: 33%;">
+                                        <p style="margin: 0; font-size: 28px; font-weight: 700; color: #1a1a1a; font-variant-numeric: tabular-nums;">{{ tokens_formatted }}</p>
+                                        <p style="margin: 4px 0 0; font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em;">Tokens</p>
+                                    </td>
+                                    <td style="padding: 20px; text-align: center; width: 33%;">
+                                        <p style="margin: 0; font-size: 28px; font-weight: 700; color: #1a1a1a; font-variant-numeric: tabular-nums;">{{ cost_label }}</p>
+                                        <p style="margin: 4px 0 0; font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em;">Cost</p>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 16px 20px; border-top: 1px solid #e5e7eb; border-right: 1px solid #e5e7eb; text-align: center;">
+                                        <p style="margin: 0; font-size: 22px; font-weight: 700; color: #1a1a1a;">{% if avg_score is not none %}{{ avg_score }}/100{% else %}—{% endif %}</p>
+                                        <p style="margin: 4px 0 0; font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em;">Avg Score</p>
+                                    </td>
+                                    <td style="padding: 16px 20px; border-top: 1px solid #e5e7eb; border-right: 1px solid #e5e7eb; text-align: center;">
+                                        <p style="margin: 0; font-size: 22px; font-weight: 700; color: #1a1a1a; font-variant-numeric: tabular-nums;">{{ cache_rate_pct }}%</p>
+                                        <p style="margin: 4px 0 0; font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em;">Cache Rate</p>
+                                    </td>
+                                    <td style="padding: 16px 20px; border-top: 1px solid #e5e7eb; text-align: center;">
+                                        <p style="margin: 0; font-size: 22px; font-weight: 700; color: {{ wow_color }};">{{ wow_arrow }} {{ wow_label }}</p>
+                                        <p style="margin: 4px 0 0; font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em;">vs Last Week</p>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Tool Breakdown -->
+                    {% if tool_rows %}
+                    <tr>
+                        <td style="padding: 24px 40px 0;">
+                            <p style="margin: 0 0 12px; font-size: 13px; font-weight: 600; color: #374151; text-transform: uppercase; letter-spacing: 0.05em;">By Tool</p>
+                            <table role="presentation" style="width: 100%; border-collapse: collapse; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;">
+                                <tr style="background-color: #f8fafc;">
+                                    <td style="padding: 8px 16px; font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em;">Tool</td>
+                                    <td style="padding: 8px 16px; font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; text-align: right;">Sessions</td>
+                                    <td style="padding: 8px 16px; font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; text-align: right;">Tokens</td>
+                                    <td style="padding: 8px 16px; font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; text-align: right;">Cost</td>
+                                </tr>
+                                {% for row in tool_rows %}
+                                <tr style="border-top: 1px solid #e5e7eb;">
+                                    <td style="padding: 10px 16px; font-size: 14px; color: #1a1a1a; text-transform: capitalize;">{{ row.tool_name | replace('_', ' ') }}</td>
+                                    <td style="padding: 10px 16px; font-size: 14px; color: #374151; text-align: right; font-variant-numeric: tabular-nums;">{{ row.sessions }}</td>
+                                    <td style="padding: 10px 16px; font-size: 14px; color: #374151; text-align: right; font-variant-numeric: tabular-nums;">{{ row.tokens_formatted if row.tokens_formatted is defined else row.tokens }}</td>
+                                    <td style="padding: 10px 16px; font-size: 14px; color: #374151; text-align: right; font-variant-numeric: tabular-nums;">${{ "%.2f" | format(row.cost_usd) }}</td>
+                                </tr>
+                                {% endfor %}
+                            </table>
+                        </td>
+                    </tr>
+                    {% endif %}
+
+                    <!-- Top Recommendations -->
+                    {% if rec_rows %}
+                    <tr>
+                        <td style="padding: 24px 40px 0;">
+                            <p style="margin: 0 0 12px; font-size: 13px; font-weight: 600; color: #374151; text-transform: uppercase; letter-spacing: 0.05em;">Top Recommendations</p>
+                            {% for rec in rec_rows %}
+                            <table role="presentation" style="width: 100%; border-collapse: collapse; margin-bottom: 8px; border: 1px solid #e5e7eb; border-radius: 8px; border-left: 3px solid
+                                {% if rec.severity == 'critical' %}#dc2626
+                                {% elif rec.severity == 'high' %}#ea580c
+                                {% elif rec.severity == 'medium' %}#ca8a04
+                                {% else %}#2563eb{% endif %};">
+                                <tr>
+                                    <td style="padding: 12px 16px;">
+                                        <p style="margin: 0; font-size: 14px; font-weight: 600; color: #1a1a1a;">{{ rec.title }}</p>
+                                        {% if rec.estimated_savings_cents_monthly %}
+                                        <p style="margin: 4px 0 0; font-size: 13px; color: #16a34a;">
+                                            Save ~${{ "%.0f" | format(rec.estimated_savings_cents_monthly / 100) }}/month
+                                        </p>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endfor %}
+                            {% if extra_rec_count > 0 %}
+                            <p style="margin: 4px 0 0; font-size: 13px; color: #6b7280;">+ {{ extra_rec_count }} more on the dashboard →</p>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endif %}
+
+                    <!-- Quota Projection -->
+                    {% if quota_exhausting %}
+                    <tr>
+                        <td style="padding: 24px 40px 0;">
+                            <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px;">
+                                <tr>
+                                    <td style="padding: 16px;">
+                                        <p style="margin: 0; font-size: 14px; font-weight: 600; color: #c2410c;">⚠️ Quota Warning</p>
+                                        <p style="margin: 6px 0 0; font-size: 13px; color: #7c2d12;">
+                                            At your current rate, you'll exhaust your quota by <strong>{{ exhaust_date }}</strong>
+                                            ({{ days_until_exhaustion }} days away).
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                    {% endif %}
+
+                    <!-- CTA Button -->
+                    <tr>
+                        <td style="padding: 28px 40px;">
+                            <table role="presentation">
+                                <tr>
+                                    <td style="border-radius: 6px; background-color: #2563eb;">
+                                        <a href="{{ dashboard_url }}" style="display: inline-block; padding: 12px 24px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none;">
+                                            View Full Dashboard →
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Footer -->
+                    <tr>
+                        <td style="padding: 20px 40px 32px; text-align: center; border-top: 1px solid #e5e7eb;">
+                            <p style="margin: 0; font-size: 13px; color: #9ca3af;">
+                                You're receiving this because you have Preto's weekly digest enabled.<br>
+                                <a href="{{ unsubscribe_url }}" style="color: #6b7280; text-decoration: underline;">Unsubscribe</a>
+                                &nbsp;·&nbsp;
+                                <a href="https://app.preto.ai/settings/developer" style="color: #6b7280; text-decoration: underline;">Manage preferences</a>
+                            </p>
+                            <p style="margin: 12px 0 0; font-size: 12px; color: #d1d5db;">© 2026 Preto.ai</p>
+                        </td>
+                    </tr>
+
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

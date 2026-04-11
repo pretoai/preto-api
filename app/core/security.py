@@ -251,3 +251,42 @@ def generate_token(length: int = 32) -> str:
         URL-safe random token
     """
     return secrets.token_urlsafe(length)
+
+
+# Unsubscribe tokens (HMAC-SHA256, no expiry — stable per user)
+
+
+def generate_unsubscribe_token(user_id: int) -> str:
+    """Generate a stable HMAC-SHA256 unsubscribe token for a user.
+
+    Format: ``{user_id}.{hex_signature}``
+
+    The token is deterministic — the same user always gets the same token,
+    which makes it safe to embed in emails without storing.
+    """
+    import hmac as _hmac
+
+    payload = f"{user_id}:{settings.jwt_secret_key}"
+    sig = _hmac.new(
+        settings.jwt_secret_key.encode(),
+        payload.encode(),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{user_id}.{sig}"
+
+
+def decode_unsubscribe_token(token: str) -> int | None:
+    """Verify an unsubscribe token and return the user_id, or None if invalid."""
+    import hmac as _hmac
+
+    if "." not in token:
+        return None
+    raw_uid, _ = token.split(".", 1)
+    try:
+        user_id = int(raw_uid)
+    except ValueError:
+        return None
+    expected = generate_unsubscribe_token(user_id)
+    if _hmac.compare_digest(token, expected):
+        return user_id
+    return None

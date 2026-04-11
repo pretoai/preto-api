@@ -4,8 +4,11 @@ import asyncio
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from pathlib import Path
 
 from app.config import settings
+
+_TEMPLATE_DIR = Path(__file__).parent.parent.parent / "templates" / "emails"
 
 
 class EmailService:
@@ -245,3 +248,75 @@ class EmailService:
     ) -> None:
         """Send a generic transactional email via SMTP (used by alert dispatcher)."""
         await self._send_smtp(to_email, subject, html_body)
+
+    # ------------------------------------------------------------------
+    # Digest emails (Jinja2 templates, always SMTP — no SendGrid template IDs)
+    # ------------------------------------------------------------------
+
+    def _render_template(self, template_name: str, **kwargs: object) -> str:
+        """Render a Jinja2 email template from the templates/emails directory."""
+        from jinja2 import Environment, FileSystemLoader
+
+        env = Environment(loader=FileSystemLoader(str(_TEMPLATE_DIR)))
+
+        # Add a simple token formatter filter
+        def _fmt_tokens(n: int) -> str:
+            if n >= 1_000_000:
+                return f"{n / 1_000_000:.2f}M"
+            if n >= 1_000:
+                return f"{n / 1_000:.0f}K"
+            return str(n)
+
+        env.filters["format_tokens"] = _fmt_tokens
+        return env.get_template(template_name).render(**kwargs)
+
+    async def send_weekly_digest_email(
+        self,
+        to_email: str,
+        user_name: str,
+        template_data: dict,
+    ) -> None:
+        """Render weekly_digest.html and send via SMTP."""
+        html = self._render_template(
+            "weekly_digest.html",
+            user_name=user_name,
+            **template_data,
+        )
+        session_count = template_data.get("session_count", 0)
+        subject = f"Your AI week: {session_count} session{'s' if session_count != 1 else ''}"
+        await self._send_smtp(to_email, subject, html)
+
+    async def send_daily_digest_email(
+        self,
+        to_email: str,
+        user_name: str,
+        template_data: dict,
+    ) -> None:
+        """Render daily_digest.html and send via SMTP."""
+        html = self._render_template(
+            "daily_digest.html",
+            user_name=user_name,
+            **template_data,
+        )
+        sessions = template_data.get("sessions", 0)
+        date_label = template_data.get("date_label", "Yesterday")
+        subject = f"Yesterday: {sessions} session{'s' if sessions != 1 else ''} — {date_label}"
+        await self._send_smtp(to_email, subject, html)
+
+    async def send_billing_alert_email(
+        self,
+        to_email: str,
+        user_name: str,
+        template_data: dict,
+    ) -> None:
+        """Render billing_alert.html and send via SMTP."""
+        html = self._render_template(
+            "billing_alert.html",
+            user_name=user_name,
+            **template_data,
+        )
+        await self._send_smtp(
+            to_email,
+            "⚠️ Preto: You may be paying double for Claude Code",
+            html,
+        )

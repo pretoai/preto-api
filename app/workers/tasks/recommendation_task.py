@@ -114,6 +114,10 @@ async def _process_single_workspace(workspace_id: int) -> dict:
         # Mark as processed for today (TTL 24h)
         await set_cache(idempotency_key, "1", ttl=86400)
 
+        # Notifications for new recommendations
+        if created_ids:
+            await _create_recommendation_notifications(workspace_id, created_ids)
+
         return {
             "workspace_id": workspace_id,
             "recommendations_created": len(created_ids),
@@ -127,3 +131,107 @@ async def _process_single_workspace(workspace_id: int) -> dict:
             e,
         )
         raise  # Let Celery retry handle it
+
+
+async def _create_recommendation_notifications(
+    workspace_id: int,
+    created_ids: list[int],
+) -> None:
+    """Create in-app AlertEvents for new recommendations; send billing alert if needed."""
+    from sqlalchemy import select
+
+    from app.core.redis import get_cache, set_cache
+    from app.models.alert_event import AlertEvent
+    from app.models.dev_recommendation import DevRecommendation
+    from app.models.user import User
+    from app.models.workspace_member import WorkspaceMember
+    from app.services.email_service import EmailService
+    from app.workers.db import worker_session
+
+    try:
+        async with worker_session() as db:
+            # Create new-recs in-app notification
+            rec_count = len(created_ids)
+            db.add(AlertEvent(
+                workspace_id=workspace_id,
+                type="new_recommendations",
+                severity="warning",
+                title=f"{rec_count} new recommendation{'s' if rec_count != 1 else ''}",
+                message="New cost optimization opportunities detected from recent sessions.",
+                event_data={"rec_ids": created_ids},
+                channels_notified=["in_app"],
+            ))
+
+            # Check for billing_account category recs (Rule 89 / 90)
+            billing_result = await db.execute(
+                select(DevRecommendation).where(
+                    DevRecommendation.id.in_(created_ids),
+                    DevRecommendation.rule_category == "billing_account",
+                )
+            )
+            billing_recs = billing_result.scalars().all()
+
+            if billing_recs:
+                rate_key = f"ws:{workspace_id}:billing_alert:last_sent"
+                already_alerted = await get_cache(rate_key)
+
+                if not already_alerted:
+                    # Critical in-app notification
+                    db.add(AlertEvent(
+                        workspace_id=workspace_id,
+                        type="billing_alert",
+                        severity="critical",
+                        title="You may be paying double for Claude Code",
+                        message=(
+                            "ANTHROPIC_API_KEY overrides subscription billing — "
+                            "you're paying API rates on top of your plan."
+                        ),
+                        event_data={"rec_ids": [r.id for r in billing_recs]},
+                        channels_notified=["email", "in_app"],
+                    ))
+                    await db.commit()
+
+                    # Send billing alert email to workspace owner
+                    owner_result = await db.execute(
+                        select(User)
+                        .join(WorkspaceMember, WorkspaceMember.user_id == User.id)
+                        .where(
+                            WorkspaceMember.workspace_id == workspace_id,
+                            WorkspaceMember.role == "owner",
+                        )
+                        .limit(1)
+                    )
+                    owner = owner_result.scalar_one_or_none()
+                    if owner and owner.email:
+                        try:
+                            email_svc = EmailService()
+                            await email_svc.send_billing_alert_email(
+                                owner.email,
+                                owner.email.split("@")[0],
+                                {
+                                    "plan_name": "your subscription",
+                                    "estimated_extra_cost_usd": None,
+                                    "dashboard_url": "https://app.preto.ai/developer",
+                                    "suppress_url": "https://app.preto.ai/settings/developer",
+                                },
+                            )
+                        except Exception as email_exc:
+                            logger.error(
+                                "Billing alert email failed ws=%s: %s",
+                                workspace_id,
+                                email_exc,
+                            )
+
+                    # Rate-limit: one billing alert email per workspace per 7 days
+                    await set_cache(rate_key, "1", ttl=7 * 24 * 3600)
+                else:
+                    await db.commit()
+            else:
+                await db.commit()
+
+    except Exception as exc:
+        logger.error(
+            "Failed to create recommendation notifications ws=%s: %s",
+            workspace_id,
+            exc,
+        )
