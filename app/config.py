@@ -33,9 +33,14 @@ class Settings(BaseSettings):
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://localhost:5173",
+        # Production
         "https://app.preto.ai",
         "https://api.preto.ai",
         "https://proxy.preto.ai",
+        # Development
+        "https://dev-app.preto.ai",
+        "https://dev-api.preto.ai",
+        "https://dev-proxy.preto.ai",
     ]
     cors_allow_credentials: bool = True
 
