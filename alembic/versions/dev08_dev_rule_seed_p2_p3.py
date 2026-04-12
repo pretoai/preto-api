@@ -411,7 +411,7 @@ def upgrade() -> None:
                      threshold_config, is_active, tier_required)
                 VALUES
                     (:rule_code, :priority, :category, :title, :description,
-                     :threshold_config::jsonb, :is_active, :tier_required)
+                     CAST(:threshold_config AS jsonb), :is_active, :tier_required)
                 ON CONFLICT (rule_code) DO NOTHING
                 """
             ),
