@@ -6,11 +6,19 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.compiler import compiles
 
 from app.core.database import get_db
 from app.main import app
 from app.models.base import Base
+
+
+# SQLite doesn't support JSONB — render it as JSON for unit tests
+@compiles(JSONB, "sqlite")
+def _compile_jsonb_sqlite(element, compiler, **kw):  # type: ignore[misc]
+    return "JSON"
 
 
 @pytest.fixture(scope="session")
