@@ -274,7 +274,7 @@ SELECT
     countIf(status >= 400)                   AS error_count,
     countIf(status = 429)                    AS rate_limit_count,
     countIf(routing_applied = true)          AS routed_requests,
-    sum(total_cost_cents * toUInt32(routing_applied)) AS routed_cost_cents,
+    sumIf(llm_requests.total_cost_cents, routing_applied = true) AS routed_cost_cents,
     countIf(cache_hit = true)                AS cache_hit_count,
     countIf(is_streaming = true)             AS streaming_count,
     sum(toUInt64(latency_ms))           AS sum_latency_ms,
@@ -300,7 +300,7 @@ GROUP BY
 -- ─────────────────────────────────────────────────────────────────────────────
 CREATE MATERIALIZED VIEW IF NOT EXISTS agent_run_summary
 ENGINE = AggregatingMergeTree()
-PARTITION BY toYYYYMM(minState(timestamp))
+PARTITION BY tuple()
 ORDER BY (workspace_id, agent_run_id)
 AS SELECT
     workspace_id,

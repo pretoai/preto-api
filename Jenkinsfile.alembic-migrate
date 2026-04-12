@@ -1,0 +1,221 @@
+// Jenkins pipeline: run Alembic (PostgreSQL) migrations via ECS Fargate one-off task.
+//
+// Parameters:
+//   ENV    — target environment (dev | production)
+//   TARGET — Alembic revision target (default: "head"; can also be a revision ID or "-1")
+//
+// The pipeline launches a one-off Fargate task using the preto-{env}-api task definition,
+// overriding the container command to run `alembic upgrade <TARGET>`.
+//
+// Prerequisites on the Jenkins agent:
+//   - AWS CLI configured (IAM role or credentials with ecs:RunTask, ecs:DescribeTasks,
+//     ec2:DescribeSubnets, ec2:DescribeSecurityGroups)
+//   - Slack credential: 'slack-jenkins'
+//   - Terraform state must be applied for the target environment (to resolve cluster/subnet/SG)
+
+pipeline {
+  agent any
+
+  environment {
+    AWS_REGION   = 'us-east-1'
+    SLACK_CHANNEL = '#jenkins-build'
+  }
+
+  parameters {
+    choice(
+      name: 'ENV',
+      choices: ['dev', 'production'],
+      description: 'Target environment'
+    )
+    string(
+      name: 'TARGET',
+      defaultValue: 'head',
+      description: 'Alembic revision target. Use "head" to apply all pending migrations, "-1" to rollback one, or a specific revision ID.'
+    )
+  }
+
+  options {
+    buildDiscarder(logRotator(numToKeepStr: '30'))
+    timeout(time: 20, unit: 'MINUTES')
+    ansiColor('xterm')
+    timestamps()
+  }
+
+  stages {
+    stage('Notify Start') {
+      steps {
+        slackSend(
+          channel: env.SLACK_CHANNEL,
+          tokenCredentialId: 'slack-jenkins',
+          botUser: true,
+          color: '#439FE0',
+          message: ":postgresql: *Alembic Migration Started*\n" +
+                   ">*Environment:* `${params.ENV}`\n" +
+                   ">*Target:* `${params.TARGET}`\n" +
+                   ">*Triggered by:* ${currentBuild.getBuildCauses()[0].shortDescription}\n" +
+                   ">*Build:* <${BUILD_URL}|View in Jenkins>"
+        )
+      }
+    }
+
+    stage('Resolve AWS Resources') {
+      steps {
+        script {
+          def envPrefix = params.ENV == 'production' ? 'prod' : params.ENV
+          def taskDefinition = "preto-${envPrefix}-api"
+          def clusterName    = "preto-${envPrefix}-cluster"
+
+          env.TASK_DEFINITION = taskDefinition
+          env.ECS_CLUSTER     = clusterName
+
+          // Resolve subnet and security group by tag pattern
+          def subnet = sh(
+            script: """
+              aws ec2 describe-subnets --region ${AWS_REGION} \
+                --filters "Name=tag:Name,Values=*preto*${params.ENV}*public*" \
+                --query "Subnets[0].SubnetId" --output text
+            """,
+            returnStdout: true
+          ).trim()
+
+          def sg = sh(
+            script: """
+              aws ec2 describe-security-groups --region ${AWS_REGION} \
+                --filters "Name=tag:Name,Values=*preto*${params.ENV}*ecs*" \
+                --query "SecurityGroups[0].GroupId" --output text
+            """,
+            returnStdout: true
+          ).trim()
+
+          if (!subnet || subnet == 'None') {
+            error("Could not resolve public subnet for ENV=${params.ENV}. Check VPC tags.")
+          }
+          if (!sg || sg == 'None') {
+            error("Could not resolve ECS security group for ENV=${params.ENV}. Check SG tags.")
+          }
+
+          env.SUBNET = subnet
+          env.SG     = sg
+
+          echo "Cluster:         ${clusterName}"
+          echo "Task definition: ${taskDefinition}"
+          echo "Subnet:          ${subnet}"
+          echo "Security group:  ${sg}"
+        }
+      }
+    }
+
+    stage('Run Alembic Migration') {
+      steps {
+        script {
+          def alembicCmd = params.TARGET == '-1' ? 'downgrade -1' : "upgrade ${params.TARGET}"
+
+          def taskArn = sh(
+            script: """
+              aws ecs run-task \
+                --cluster "${env.ECS_CLUSTER}" \
+                --task-definition "${env.TASK_DEFINITION}" \
+                --launch-type FARGATE \
+                --network-configuration "awsvpcConfiguration={subnets=[${env.SUBNET}],securityGroups=[${env.SG}],assignPublicIp=ENABLED}" \
+                --overrides '{"containerOverrides":[{"name":"preto-api","command":["python","-m","alembic","${alembicCmd.split(' ').join('","')}"]}]}' \
+                --region ${AWS_REGION} \
+                --query "tasks[0].taskArn" --output text
+            """,
+            returnStdout: true
+          ).trim()
+
+          if (!taskArn || taskArn == 'None') {
+            error("Failed to launch ECS task. Check task definition and network config.")
+          }
+
+          env.TASK_ARN = taskArn
+          echo "ECS task launched: ${taskArn}"
+        }
+      }
+    }
+
+    stage('Wait for Completion') {
+      steps {
+        script {
+          echo "Waiting for task to complete (timeout: 15 min)..."
+
+          // Poll every 15s for up to 15 minutes (60 iterations)
+          def maxPolls = 60
+          def exitCode = null
+
+          for (int i = 0; i < maxPolls; i++) {
+            sleep(15)
+
+            def status = sh(
+              script: """
+                aws ecs describe-tasks \
+                  --cluster "${env.ECS_CLUSTER}" \
+                  --tasks "${env.TASK_ARN}" \
+                  --region ${AWS_REGION} \
+                  --query "tasks[0].lastStatus" --output text
+              """,
+              returnStdout: true
+            ).trim()
+
+            echo "Task status [${i+1}/${maxPolls}]: ${status}"
+
+            if (status == 'STOPPED') {
+              exitCode = sh(
+                script: """
+                  aws ecs describe-tasks \
+                    --cluster "${env.ECS_CLUSTER}" \
+                    --tasks "${env.TASK_ARN}" \
+                    --region ${AWS_REGION} \
+                    --query "tasks[0].containers[0].exitCode" --output text
+                """,
+                returnStdout: true
+              ).trim()
+              echo "Container exit code: ${exitCode}"
+              break
+            }
+          }
+
+          if (exitCode == null) {
+            error("Task did not complete within timeout. ARN: ${env.TASK_ARN}")
+          }
+          if (exitCode != '0') {
+            error("Alembic migration failed with exit code ${exitCode}. Check CloudWatch logs: /preto/${params.ENV}/api")
+          }
+
+          echo "Migration completed successfully (exit code 0)."
+        }
+      }
+    }
+  }
+
+  post {
+    success {
+      slackSend(
+        channel: env.SLACK_CHANNEL,
+        tokenCredentialId: 'slack-jenkins',
+        botUser: true,
+        color: 'good',
+        message: ":white_check_mark: *Alembic Migration Succeeded*\n" +
+                 ">*Environment:* `${params.ENV}`\n" +
+                 ">*Target:* `${params.TARGET}`\n" +
+                 ">*Duration:* ${currentBuild.durationString.replace(' and counting', '')}\n" +
+                 ">*Logs:* CloudWatch `/preto/${params.ENV}/api`\n" +
+                 ">*Build:* <${BUILD_URL}|View in Jenkins>"
+      )
+    }
+    failure {
+      slackSend(
+        channel: env.SLACK_CHANNEL,
+        tokenCredentialId: 'slack-jenkins',
+        botUser: true,
+        color: 'danger',
+        message: ":x: *Alembic Migration Failed*\n" +
+                 ">*Environment:* `${params.ENV}`\n" +
+                 ">*Target:* `${params.TARGET}`\n" +
+                 ">*Failed stage:* ${env.STAGE_NAME}\n" +
+                 ">*Logs:* CloudWatch `/preto/${params.ENV}/api`\n" +
+                 ">*Build:* <${BUILD_URL}console|View Console Log>"
+      )
+    }
+  }
+}
