@@ -165,7 +165,7 @@ class _CTRulesMixin:
                 {"workspace_id": workspace_id, "start_date": start_date},
             )
             for row in rows.result_rows:
-                active_days, period_spend, period_tokens = (
+                active_days, period_spend, _ = (
                     int(row[0] or 0), int(row[1] or 0), int(row[2] or 0)
                 )
                 if active_days < 3 or period_spend < 500:  # Need some data and meaningful spend

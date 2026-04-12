@@ -41,11 +41,14 @@ async def _train_forecaster(workspace_id: int) -> dict:
     """Async implementation."""
     import tempfile
 
-    import sqlalchemy as sa
     from sqlalchemy.dialects.postgresql import insert as pg_insert
 
     from app.models.cost_forecast import CostForecast
-    from app.services.ml.forecaster import CostForecaster, InsufficientDataError, get_workspace_cost_history
+    from app.services.ml.forecaster import (
+        CostForecaster,
+        InsufficientDataError,
+        get_workspace_cost_history,
+    )
     from app.services.ml.storage import ModelStorage
     from app.workers.db import worker_session
 
@@ -72,11 +75,12 @@ async def _train_forecaster(workspace_id: int) -> dict:
                 "generated_at": now,
                 "forecast_date": date.fromisoformat(d),
                 "predicted_usd": p,
-                "lower_usd": l,
+                "lower_usd": lower_val,
                 "upper_usd": u,
             }
-            for d, p, l, u in zip(
-                forecast["dates"], forecast["point"], forecast["lower"], forecast["upper"]
+            for d, p, lower_val, u in zip(
+                forecast["dates"], forecast["point"], forecast["lower"], forecast["upper"],
+                strict=False,
             )
         ]
         if rows:

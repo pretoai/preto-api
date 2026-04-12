@@ -3,7 +3,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import get_current_workspace
-from app.services.ml.forecaster import CostForecaster, InsufficientDataError, get_workspace_cost_history
+from app.services.ml.forecaster import (
+    CostForecaster,
+    InsufficientDataError,
+    get_workspace_cost_history,
+)
 
 router = APIRouter(prefix="/forecast", tags=["forecasting"])
 

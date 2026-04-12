@@ -3,10 +3,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, date, datetime
-from typing import Any, TYPE_CHECKING
-
-from sqlalchemy import func
-from app.models.workspace_member import WorkspaceMember
+from typing import TYPE_CHECKING, Any
 
 from app.core.clickhouse import execute_query
 from app.models.dev_recommendation_rule import DevRecommendationRule
@@ -214,7 +211,8 @@ class _PTRulesMixin:
         recs: list[dict[str, Any]] = []
         try:
             # Check workspace has enough members first
-            from sqlalchemy import func
+            from sqlalchemy import func, select
+
             from app.models.workspace_member import WorkspaceMember
             count_result = await self.db.execute(
                 select(func.count()).where(WorkspaceMember.workspace_id == workspace_id)

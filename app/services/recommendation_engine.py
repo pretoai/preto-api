@@ -29,7 +29,11 @@ from typing import Any
 
 from app.core.clickhouse import execute_query
 from app.core.constants import RecommendationType
-from app.core.pricing_config import get_downgrade_paths, get_embedding_downgrades, get_expensive_models
+from app.core.pricing_config import (
+    get_downgrade_paths,
+    get_embedding_downgrades,
+    get_expensive_models,
+)
 
 # Deprecated model mappings: old model → recommended replacement
 DEPRECATED_MODELS: dict[str, str] = {
@@ -329,7 +333,6 @@ class RecommendationEngine:
         downgrade_paths: dict,
     ):
         """Longest-prefix match against downgrade_paths for (provider, model)."""
-        from app.core.pricing_config import DowngradePath
 
         candidates = downgrade_paths.get(provider, [])
         matches = [dp for dp in candidates if model.startswith(dp.from_model)]
@@ -1845,8 +1848,9 @@ func CachedLLMCall(client *openai.Client, model string, messages []openai.ChatCo
 
         # Prompt logging prerequisite check — semantic clustering requires prompt content
         try:
-            from sqlalchemy.ext.asyncio import create_async_engine
             from sqlalchemy import select as sa_select
+            from sqlalchemy.ext.asyncio import create_async_engine
+
             from app.config import settings
             from app.models.workspace import Workspace as WorkspaceModel
 

@@ -28,7 +28,7 @@ class RecommendationScorer(MLModel):
             return {"status": "insufficient_data", "samples": len(data) if data else 0}
 
         # Build type categories from training data
-        self._type_categories = sorted(set(d.get("type", "") for d in data))
+        self._type_categories = sorted({d.get("type", "") for d in data})
 
         X = self._featurize(data)
         y = np.array([1 if d["accepted"] else 0 for d in data])
@@ -57,7 +57,7 @@ class RecommendationScorer(MLModel):
             return []
 
         scores = self.predict(recommendations)
-        for rec, score in zip(recommendations, scores):
+        for rec, score in zip(recommendations, scores, strict=False):
             rec["confidence_score"] = round(score, 3)
 
         # Sort by confidence * savings (utility score)
@@ -75,7 +75,7 @@ class RecommendationScorer(MLModel):
         if self._type_categories:
             type_categories = self._type_categories
         else:
-            type_categories = sorted(set(d.get("type", "") for d in data))
+            type_categories = sorted({d.get("type", "") for d in data})
         type_map = {t: i for i, t in enumerate(type_categories)}
 
         features = []

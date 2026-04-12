@@ -93,6 +93,7 @@ async def update_pii_rule(
     db: AsyncSession = Depends(get_db),
 ) -> PIIMaskingRuleOut:
     from sqlalchemy import and_, select
+
     from app.models.pii_masking import PIIMaskingRule
 
     result = await db.execute(

@@ -1,9 +1,8 @@
 """Cost forecast persistence model."""
 
 from datetime import date, datetime
-from typing import Optional
 
-from sqlalchemy import Boolean, Date, DateTime, Float, Integer, UniqueConstraint, func
+from sqlalchemy import Date, DateTime, Float, Integer, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -24,11 +23,11 @@ class CostForecast(Base):
     )
     forecast_date: Mapped[date] = mapped_column(Date, nullable=False)
     predicted_usd: Mapped[float] = mapped_column(Float, nullable=False)
-    lower_usd: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    upper_usd: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    lower_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    upper_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Filled retroactively when actual spend is known
-    actual_usd: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    error_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    actual_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    error_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     def __repr__(self) -> str:
         return f"<CostForecast(ws={self.workspace_id}, date={self.forecast_date}, predicted=${self.predicted_usd:.2f})>"

@@ -3,12 +3,9 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, date, datetime
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import func, select
-from app.models.developer_profile import DeveloperProfile
-from app.models.preto_api_key import PretoAPIKey
-from app.models.workspace_member import WorkspaceMember
+from sqlalchemy import select
 
 from app.core.clickhouse import execute_query
 from app.models.dev_recommendation_rule import DevRecommendationRule
@@ -154,10 +151,10 @@ class _BARulesMixin:
                         "rule_id": rule.id, "tool_name": "",
                         "title": rule.title,
                         "description": (
-                            f"Every session this week used API key billing (you're on a "
-                            f"declared subscription). A hardcoded ANTHROPIC_API_KEY in your "
-                            f"shell config is likely the cause. Remove it from ~/.zshrc or ~/.bashrc "
-                            f"and restart your terminal."
+                            "Every session this week used API key billing (you're on a "
+                            "declared subscription). A hardcoded ANTHROPIC_API_KEY in your "
+                            "shell config is likely the cause. Remove it from ~/.zshrc or ~/.bashrc "
+                            "and restart your terminal."
                         ),
                         "severity": "high",
                         "estimated_savings_cents_monthly": 3000,
@@ -266,6 +263,7 @@ class _BARulesMixin:
         recs: list[dict[str, Any]] = []
         try:
             from sqlalchemy import func
+
             from app.models.workspace_member import WorkspaceMember
             count_result = await self.db.execute(
                 select(func.count()).where(WorkspaceMember.workspace_id == workspace_id)

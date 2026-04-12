@@ -12,13 +12,11 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clickhouse import execute_query
 from app.models.dev_recommendation import DevRecommendation
 from app.models.weekly_digest import WeeklyDigest
-from app.schemas.developer import DevDigestResponse
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +131,7 @@ class WeeklyDigestService:
             rows = result.result_rows
             if rows:
                 cols = ["total_sessions", "total_turns", "total_tokens", "total_cost_usd"]
-                return dict(zip(cols, rows[0]))
+                return dict(zip(cols, rows[0], strict=False))
         except Exception:
             logger.exception("Failed to fetch session stats from ClickHouse")
         return {}

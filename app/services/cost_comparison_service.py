@@ -1,7 +1,7 @@
 """Cross-provider cost comparison and what-if analysis."""
 
 from app.core.clickhouse import get_clickhouse_client
-from app.services.provider_pricing import PROVIDER_PRICING, get_equivalent_models, get_model_pricing
+from app.services.provider_pricing import get_equivalent_models
 
 
 class CostComparisonService:
@@ -103,8 +103,6 @@ class CostComparisonService:
         current_total = 0
         hypothetical_total = 0
         model_mapping = []
-
-        target_models = PROVIDER_PRICING.get(target_provider, {})
 
         for row in result.result_rows:
             model, input_tokens, output_tokens, cost_cents = row

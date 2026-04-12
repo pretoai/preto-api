@@ -24,6 +24,8 @@ from app.models.workspace import Workspace
 from app.schemas.developer import (
     CreditProjection,
     DevDigestResponse,
+    DeveloperProfileResponse,
+    DeveloperProfileUpdate,
     DevOverviewResponse,
     DevProjectResponse,
     DevQuotaResponse,
@@ -34,8 +36,6 @@ from app.schemas.developer import (
     DevToolBreakdown,
     DevToolKPI,
     DevTurnDetail,
-    DeveloperProfileResponse,
-    DeveloperProfileUpdate,
     DismissRecommendationRequest,
     ToolConfigRequest,
 )

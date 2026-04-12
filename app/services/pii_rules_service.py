@@ -4,7 +4,6 @@ Resolution priority: feature_tag > document_type > workspace
 Merge strategy: more-specific level overrides entity config from less-specific level.
 """
 
-import json
 import logging
 
 from app.core.redis import delete_cache_pattern, get_cache, set_cache
@@ -94,7 +93,7 @@ async def _load_level(
 class PIIRulesLoader:
     """Thin wrapper that loads raw entity_rules JSON from a PIIMaskingRule DB row."""
 
-    def __init__(self, db: "AsyncSession") -> None:  # type: ignore[name-defined]
+    def __init__(self, db: "AsyncSession") -> None:  # type: ignore[name-defined]  # noqa: F821
         self.db = db
 
     async def load(

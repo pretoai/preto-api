@@ -1,6 +1,6 @@
 """Routing configuration API endpoints."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -57,7 +57,7 @@ async def get_routing_config(
 
     simulation_ready = False
     if config.dry_run_override and config.enabled_at:
-        elapsed = datetime.now(timezone.utc) - config.enabled_at
+        elapsed = datetime.now(UTC) - config.enabled_at
         simulation_ready = elapsed > timedelta(days=14)
 
     return RoutingConfigResponse(
@@ -88,7 +88,7 @@ async def update_routing_config(
     if request.enabled is not None:
         if request.enabled and not config.enabled:
             # First time enabling — set enabled_at for 14-day dry-run timer
-            config.enabled_at = datetime.now(timezone.utc)
+            config.enabled_at = datetime.now(UTC)
             config.dry_run_override = True  # force dry-run for first 14 days
         config.enabled = request.enabled
 
@@ -106,7 +106,7 @@ async def update_routing_config(
 
     simulation_ready = False
     if config.dry_run_override and config.enabled_at:
-        elapsed = datetime.now(timezone.utc) - config.enabled_at
+        elapsed = datetime.now(UTC) - config.enabled_at
         simulation_ready = elapsed > timedelta(days=14)
 
     return RoutingConfigResponse(
@@ -132,7 +132,7 @@ async def enable_live_routing(
     if not config or not config.enabled:
         raise HTTPException(status_code=400, detail="Routing must be enabled first")
 
-    if config.enabled_at and datetime.now(timezone.utc) - config.enabled_at < timedelta(days=14):
+    if config.enabled_at and datetime.now(UTC) - config.enabled_at < timedelta(days=14):
         raise HTTPException(status_code=400, detail="14-day simulation period not yet complete")
 
     config.dry_run_override = False

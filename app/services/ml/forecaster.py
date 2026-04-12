@@ -1,6 +1,6 @@
 """Cost forecasting using statistical time series models."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import numpy as np
 import pandas as pd

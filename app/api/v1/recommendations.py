@@ -76,7 +76,6 @@ async def get_recommendation_summary(
     active = [r for r in all_recs if r["status"] == RecommendationStatus.ACTIVE.value]
     implemented = [r for r in all_recs if r["status"] == RecommendationStatus.IMPLEMENTED.value]
     dismissed = [r for r in all_recs if r["status"] == RecommendationStatus.DISMISSED.value]
-    snoozed = [r for r in all_recs if r["status"] == RecommendationStatus.SNOOZED.value]
 
     total_estimated = sum(r["estimated_savings_cents_monthly"] for r in active)
     total_actual = sum(

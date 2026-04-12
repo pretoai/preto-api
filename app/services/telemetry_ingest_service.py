@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -133,13 +133,6 @@ class TelemetryIngestService:
                     cache_write_cost = int(event.cache_write_tokens * per_input_token_cents * 1.25)
                     total_cost_cents += cache_read_cost + cache_write_cost
 
-        # Privacy: null out content if masked
-        prompt_content = None
-        completion_content = None
-        if not mask_prompts:
-            prompt_content = event.prompt_content
-            completion_content = event.completion_content
-
         # Generate a request_id for ClickHouse deduplication
         request_id = event.event_id or str(uuid.uuid4())
 
@@ -193,7 +186,7 @@ class TelemetryIngestService:
             from app.core.redis import get_redis
 
             redis = await get_redis()
-            now_iso = datetime.now(timezone.utc).isoformat()
+            now_iso = datetime.now(UTC).isoformat()
             seconds_to_midnight = 86400 - (int(time.time()) % 86400)
             pipe = redis.pipeline()
             pipe.set(f"daemon:{workspace_id}:last_event", now_iso, ex=86400)
@@ -212,8 +205,9 @@ class TelemetryIngestService:
         No-ops gracefully if the table does not yet exist.
         """
         try:
-            from app.models.developer_project import DeveloperProject
             from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+            from app.models.developer_project import DeveloperProject
 
             for s in summaries:
                 if not s.project_hash:

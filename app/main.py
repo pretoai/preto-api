@@ -3,6 +3,7 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+import sentry_sdk
 from fastapi import FastAPI
 
 from app.api.middleware.auth import AuthMiddleware
@@ -11,38 +12,36 @@ from app.api.middleware.error_handler import ErrorHandlerMiddleware
 from app.api.middleware.logging import RequestLoggingMiddleware
 from app.api.middleware.rate_limit import RateLimitMiddleware
 from app.api.middleware.request_id import RequestIDMiddleware
+from app.api.v1.agent_runs import router as agent_runs_router
 from app.api.v1.alerts import router as alerts_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.billing import router as billing_router
-from app.api.v1.guardrails import router as guardrails_router
-from app.api.v1.fallback import router as fallback_router
-from app.api.v1.routing import router as routing_router
+from app.api.v1.comparison import router as comparison_router
+from app.api.v1.cost_allocation import router as cost_allocation_router
 from app.api.v1.dashboard import router as dashboard_router
+from app.api.v1.developer import router as developer_router
+from app.api.v1.fallback import router as fallback_router
+from app.api.v1.forecasting import router as forecasting_router
+from app.api.v1.guardrails import router as guardrails_router
 from app.api.v1.health import router as health_router
+from app.api.v1.internal.guardrails import router as internal_guardrails_router
+from app.api.v1.internal.pii import router as internal_pii_router
+from app.api.v1.internal.pricing_registry import router as internal_pricing_router
 from app.api.v1.keys import router as keys_router
 from app.api.v1.logs import router as logs_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.onboarding import router as onboarding_router
+from app.api.v1.pii_rules import router as pii_rules_router
+from app.api.v1.pricing_admin import router as pricing_admin_router
 from app.api.v1.recommendations import router as recommendations_router
+from app.api.v1.routing import router as routing_router
+from app.api.v1.routing_presets import router as routing_presets_router
 from app.api.v1.settings import router as settings_router
 from app.api.v1.team import router as team_router
+from app.api.v1.telemetry import router as telemetry_router
 from app.api.v1.usage import router as usage_router
 from app.api.v1.webhooks import router as webhooks_router
 from app.api.v1.workspaces import router as workspaces_router
-from app.api.v1.forecasting import router as forecasting_router
-from app.api.v1.comparison import router as comparison_router
-from app.api.v1.cost_allocation import router as cost_allocation_router
-from app.api.v1.agent_runs import router as agent_runs_router
-from app.api.v1.routing_presets import router as routing_presets_router
-from app.api.v1.internal.pricing_registry import router as internal_pricing_router
-from app.api.v1.internal.pii import router as internal_pii_router
-from app.api.v1.internal.guardrails import router as internal_guardrails_router
-from app.api.v1.pii_rules import router as pii_rules_router
-from app.api.v1.pricing_admin import router as pricing_admin_router
-from app.api.v1.telemetry import router as telemetry_router
-from app.api.v1.developer import router as developer_router
-import sentry_sdk
-
 from app.config import settings
 from app.core.clickhouse import close_clickhouse, init_clickhouse
 from app.core.database import close_db, init_db

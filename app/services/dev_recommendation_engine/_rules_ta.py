@@ -217,7 +217,7 @@ class _TARulesMixin:
                 {"workspace_id": workspace_id, "start_date": start_date},
             )
             for row in rows.result_rows:
-                distinct_models, total_req, total_cost, model = (
+                _, total_req, total_cost, model = (
                     int(row[0] or 0), int(row[1] or 0), int(row[2] or 0), str(row[3] or "")
                 )
                 if total_cost < 200 or "haiku" in model.lower():

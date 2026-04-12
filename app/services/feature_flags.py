@@ -3,7 +3,6 @@
 from app.core.constants import PlanTier
 from app.core.redis import get_cache
 
-
 # Feature flags: flag_name -> minimum plan tier required
 FEATURE_FLAGS: dict[str, PlanTier] = {
     # P0 features

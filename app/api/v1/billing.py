@@ -10,7 +10,6 @@ from app.api.deps import get_current_member, get_current_workspace, get_db
 from app.core.permissions import require_permission
 from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
-from app.config import settings
 from app.schemas.billing import (
     BillingInfoResponse,
     CheckoutRequest,

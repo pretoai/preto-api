@@ -2,7 +2,6 @@
 
 import httpx
 
-
 PAGERDUTY_EVENTS_URL = "https://events.pagerduty.com/v2/enqueue"
 
 

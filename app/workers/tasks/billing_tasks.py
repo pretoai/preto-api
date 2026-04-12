@@ -22,7 +22,6 @@ def cleanup_halted_subscriptions_task() -> dict:
 
 async def _cleanup_halted_subscriptions() -> dict:
     """Async implementation of halted subscription cleanup."""
-    from datetime import timezone
 
     from sqlalchemy import select
 
@@ -31,7 +30,7 @@ async def _cleanup_halted_subscriptions() -> dict:
     from app.models.workspace import Workspace
     from app.workers.db import worker_session
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    cutoff = datetime.now(UTC) - timedelta(days=7)
     affected: list[dict] = []
 
     async with worker_session() as session:

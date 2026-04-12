@@ -6,7 +6,7 @@ Runs synchronously (~1ms). No external API required.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 # 13 compiled injection patterns covering common attack vectors
 _RAW_PATTERNS: list[tuple[str, str]] = [

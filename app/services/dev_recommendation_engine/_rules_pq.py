@@ -9,8 +9,6 @@ import logging
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
-
 from app.models.dev_recommendation_rule import DevRecommendationRule
 
 if TYPE_CHECKING:

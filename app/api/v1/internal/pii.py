@@ -14,8 +14,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.api.deps import get_db
-from app.services import pii_service, pii_rules_service
+from app.services import pii_service
 
 router = APIRouter(prefix="/internal/pii", tags=["internal-pii"])
 logger = logging.getLogger(__name__)
@@ -72,11 +71,11 @@ async def scan_and_mask(body: ScanRequest) -> ScanResponse:
     Returns the original text on any exception (BR-PII-02).
     """
     try:
-        from sqlalchemy.ext.asyncio import AsyncSession
-        from app.core.database import AsyncSessionLocal
-        from app.services.pii_rules_service import PIIRulesLoader, resolve_effective_rules
-        from app.services.pii_audit_writer import PIIAuditEntry, write_audit_async
         from datetime import datetime
+
+        from app.core.database import AsyncSessionLocal
+        from app.services.pii_audit_writer import PIIAuditEntry, write_audit_async
+        from app.services.pii_rules_service import PIIRulesLoader, resolve_effective_rules
 
         async with AsyncSessionLocal() as db:
             loader = PIIRulesLoader(db)

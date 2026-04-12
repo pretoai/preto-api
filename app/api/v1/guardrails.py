@@ -1,6 +1,6 @@
 """Guardrails endpoints — PII masking and content filtering config (WS11)."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession

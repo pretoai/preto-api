@@ -13,11 +13,11 @@ def aggregate_savings_task() -> dict:
 
 
 async def _aggregate_savings() -> dict:
-    from sqlalchemy import select, and_
+    from sqlalchemy import and_, select
 
     from app.core.clickhouse import execute_query
-    from app.models.savings import DailySavings
     from app.models.routing import RoutingConfig
+    from app.models.savings import DailySavings
     from app.workers.db import worker_session
 
     target_date = (datetime.utcnow() - timedelta(days=1)).date()

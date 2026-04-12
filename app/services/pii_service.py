@@ -20,8 +20,8 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 # Module-level singletons — set during app startup via init_pii_service()
-_analyzer: "AnalyzerEngine | None" = None  # type: ignore[name-defined]
-_anonymizer: "AnonymizerEngine | None" = None  # type: ignore[name-defined]
+_analyzer: AnalyzerEngine | None = None  # type: ignore[name-defined]  # noqa: F821
+_anonymizer: AnonymizerEngine | None = None  # type: ignore[name-defined]  # noqa: F821
 _ocr_reader: Any = None
 _ocr_available: bool = False
 _service_ready: bool = False
@@ -288,7 +288,7 @@ def _get_rule(effective_rules: dict, entity_type: str) -> dict:
     })
 
 
-def _build_operator(entity_type: str, strategy: str) -> "OperatorConfig":  # type: ignore[name-defined]
+def _build_operator(entity_type: str, strategy: str) -> OperatorConfig:  # type: ignore[name-defined]  # noqa: F821
     from presidio_anonymizer.entities import OperatorConfig
 
     if strategy == "hash":

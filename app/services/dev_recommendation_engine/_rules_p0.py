@@ -3,9 +3,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, date, datetime
-from typing import Any, TYPE_CHECKING
-
-from collections import defaultdict
+from typing import TYPE_CHECKING, Any
 
 from app.core.clickhouse import execute_query
 from app.models.dev_recommendation_rule import DevRecommendationRule

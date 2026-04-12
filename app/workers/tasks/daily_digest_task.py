@@ -207,7 +207,7 @@ def _build_digest_payload(
                 {"type": "mrkdwn", "text": f"*Workspace*\n{ws_name}"},
                 {
                     "type": "mrkdwn",
-                    "text": f"*Period*\nLast 24 h (UTC)",
+                    "text": "*Period*\nLast 24 h (UTC)",
                 },
             ],
         },

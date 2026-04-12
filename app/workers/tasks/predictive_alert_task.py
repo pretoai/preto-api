@@ -25,7 +25,11 @@ async def _check_predictive_alerts() -> dict:
     from app.core.constants import AlertType
     from app.models.alert_event import AlertEvent
     from app.models.workspace import Workspace
-    from app.services.ml.forecaster import CostForecaster, InsufficientDataError, get_workspace_cost_history
+    from app.services.ml.forecaster import (
+        CostForecaster,
+        InsufficientDataError,
+        get_workspace_cost_history,
+    )
     from app.workers.db import worker_session
 
     fired = 0

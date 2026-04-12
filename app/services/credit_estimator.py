@@ -6,7 +6,8 @@ Used by the /dev/overview and /dev/sessions endpoints.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time as dt_time
+from datetime import UTC, date, datetime
+from datetime import time as dt_time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -47,7 +48,7 @@ def project_exhaustion(
     tokens_this_period: int,
     period_days: int,
     reset_date: date | None,
-) -> "CreditProjection":
+) -> CreditProjection:
     """Compute a CreditProjection for a subscription user.
 
     Args:

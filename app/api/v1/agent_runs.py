@@ -13,7 +13,6 @@ from app.schemas.agent_runs import (
     AgentRunDetailResponse,
     AgentRunListResponse,
     AgentRunStatsResponse,
-    AgentRunSummary,
 )
 
 router = APIRouter(prefix="/usage/agent-runs", tags=["agent-runs"])

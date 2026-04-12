@@ -12,33 +12,36 @@ from app.models.dev_recommendation import DevRecommendation
 from app.models.dev_recommendation_rule import DevRecommendationRule
 
 from ._helpers import _HelpersMixin
-from ._rules_p0 import _P0RulesMixin
-from ._rules_cm import _CMRulesMixin
-from ._rules_fa import _FARulesMixin
-from ._rules_pt import _PTRulesMixin
-from ._rules_ba import _BARulesMixin
-# P1 mixins
-from ._rules_ms import _MSRulesMixin
-from ._rules_ca import _CARulesMixin
-from ._rules_mcp import _MCPRulesMixin
 from ._rules_ag import _AGRulesMixin
-from ._rules_cs import _CSRulesMixin
-from ._rules_sw import _SWRulesMixin
-from ._rules_mp import _MPRulesMixin
-from ._rules_cu import _CURulesMixin
-from ._rules_po import _PORulesMixin
-from ._rules_ct import _CTRulesMixin
-from ._rules_pq import _PQRulesMixin
-from ._rules_ta import _TARulesMixin
-# P2 mixins
-from ._rules_cr import _CRRulesMixin
-from ._rules_km import _KMRulesMixin
-from ._rules_sp import _SPRulesMixin
-from ._rules_iv import _IVRulesMixin
-from ._rules_cd import _CDRulesMixin
-from ._rules_lm import _LMRulesMixin
+from ._rules_ba import _BARulesMixin
+
 # P3 mixin
 from ._rules_bp import _BPRulesMixin
+from ._rules_ca import _CARulesMixin
+from ._rules_cd import _CDRulesMixin
+from ._rules_cm import _CMRulesMixin
+
+# P2 mixins
+from ._rules_cr import _CRRulesMixin
+from ._rules_cs import _CSRulesMixin
+from ._rules_ct import _CTRulesMixin
+from ._rules_cu import _CURulesMixin
+from ._rules_fa import _FARulesMixin
+from ._rules_iv import _IVRulesMixin
+from ._rules_km import _KMRulesMixin
+from ._rules_lm import _LMRulesMixin
+from ._rules_mcp import _MCPRulesMixin
+from ._rules_mp import _MPRulesMixin
+
+# P1 mixins
+from ._rules_ms import _MSRulesMixin
+from ._rules_p0 import _P0RulesMixin
+from ._rules_po import _PORulesMixin
+from ._rules_pq import _PQRulesMixin
+from ._rules_pt import _PTRulesMixin
+from ._rules_sp import _SPRulesMixin
+from ._rules_sw import _SWRulesMixin
+from ._rules_ta import _TARulesMixin
 
 logger = logging.getLogger(__name__)
 
