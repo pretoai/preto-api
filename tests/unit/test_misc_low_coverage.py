@@ -416,3 +416,147 @@ async def test_train_forecaster_success() -> None:
         result = await _train_forecaster(workspace_id=2)
 
     assert result["workspace_id"] == 2
+
+
+# ---------------------------------------------------------------------------
+# schemas/common.py
+# ---------------------------------------------------------------------------
+
+from datetime import date, datetime
+
+from app.schemas.common import (
+    DateRangeParams,
+    ErrorResponse,
+    HealthCheckResponse,
+    PaginatedResponse,
+    PaginationParams,
+    SuccessResponse,
+)
+
+
+@pytest.mark.unit
+def test_pagination_params_defaults() -> None:
+    """PaginationParams defaults and property accessors."""
+    p = PaginationParams()
+    assert p.page == 1
+    assert p.page_size == 20
+    assert p.offset == 0
+    assert p.limit == 20
+
+
+@pytest.mark.unit
+def test_pagination_params_offset_calculation() -> None:
+    """Page 3 with page_size=10 → offset=20."""
+    p = PaginationParams(page=3, page_size=10)
+    assert p.offset == 20
+    assert p.limit == 10
+
+
+@pytest.mark.unit
+def test_paginated_response_create() -> None:
+    """PaginatedResponse.create calculates total_pages correctly."""
+    resp = PaginatedResponse.create(items=["a", "b", "c"], total=25, page=2, page_size=10)
+    assert resp.total == 25
+    assert resp.total_pages == 3
+    assert resp.page == 2
+    assert resp.page_size == 10
+    assert resp.items == ["a", "b", "c"]
+
+
+@pytest.mark.unit
+def test_paginated_response_exact_division() -> None:
+    """total divisible by page_size → total_pages exact."""
+    resp = PaginatedResponse.create(items=[], total=20, page=1, page_size=10)
+    assert resp.total_pages == 2
+
+
+@pytest.mark.unit
+def test_date_range_params_valid() -> None:
+    """Valid date range passes validation."""
+    dr = DateRangeParams(start_date=date(2026, 1, 1), end_date=date(2026, 1, 31))
+    assert dr.start_date == date(2026, 1, 1)
+    assert dr.end_date == date(2026, 1, 31)
+
+
+@pytest.mark.unit
+def test_date_range_params_invalid_raises() -> None:
+    """end_date before start_date raises ValueError."""
+    with pytest.raises(Exception):
+        DateRangeParams(start_date=date(2026, 2, 1), end_date=date(2026, 1, 1))
+
+
+@pytest.mark.unit
+def test_error_response_model() -> None:
+    """ErrorResponse constructs correctly."""
+    err = ErrorResponse(error="not_found", message="Resource missing", details={"id": 42})
+    assert err.error == "not_found"
+    assert err.details == {"id": 42}
+
+
+@pytest.mark.unit
+def test_success_response_model() -> None:
+    """SuccessResponse defaults success=True."""
+    s = SuccessResponse(message="Done")
+    assert s.success is True
+    assert s.message == "Done"
+
+
+@pytest.mark.unit
+def test_health_check_response_model() -> None:
+    """HealthCheckResponse stores nested services dict."""
+    now = datetime.utcnow()
+    h = HealthCheckResponse(status="ok", timestamp=now, services={"db": {"status": "up"}})
+    assert h.status == "ok"
+    assert h.services["db"]["status"] == "up"
+
+
+# ---------------------------------------------------------------------------
+# services/pii_audit_writer.py
+# ---------------------------------------------------------------------------
+
+from app.services.pii_audit_writer import PIIAuditEntry, write_audit_async
+
+
+@pytest.mark.unit
+def test_pii_audit_entry_defaults() -> None:
+    """PIIAuditEntry dataclass constructs with defaults."""
+    entry = PIIAuditEntry(
+        preto_request_id="req-123",
+        workspace_id=1,
+        entity_type="EMAIL",
+        entity_value_original="user@example.com",
+        entity_value_masked="u***@example.com",
+        confidence_score=0.95,
+        masking_action="redact",
+        rule_level="workspace",
+        masking_strategy="redact",
+    )
+    assert entry.entity_type == "EMAIL"
+    assert entry.document_type == ""
+    assert entry.ocr_performed is False
+    assert entry.timestamp is None
+
+
+@pytest.mark.unit
+def test_write_audit_async_empty_list() -> None:
+    """write_audit_async with empty list returns early — no task created."""
+    # Should not raise even with no event loop
+    write_audit_async([], "req-empty")
+
+
+@pytest.mark.unit
+def test_write_audit_async_no_event_loop() -> None:
+    """write_audit_async with entries but no running loop is silently skipped."""
+    entry = PIIAuditEntry(
+        preto_request_id="req-123",
+        workspace_id=1,
+        entity_type="PHONE",
+        entity_value_original="9876543210",
+        entity_value_masked="987****210",
+        confidence_score=0.9,
+        masking_action="partial_mask",
+        rule_level="document_type",
+        masking_strategy="partial_mask",
+    )
+    # No running event loop in sync test → RuntimeError caught silently
+    write_audit_async([entry], "req-noloop")
