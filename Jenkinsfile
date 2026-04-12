@@ -5,9 +5,6 @@ pipeline {
     AWS_REGION   = 'us-east-1'
     ECR_REGISTRY = '943418192494.dkr.ecr.us-east-1.amazonaws.com'
     ECR_REPO     = 'preto-api'
-    ECS_CLUSTER  = 'preto-prod-cluster'
-    IMAGE_TAG    = "${BUILD_NUMBER}"
-    SERVICE_NAME = 'preto-api'
     SLACK_CHANNEL = '#jenkins-build'
   }
 
@@ -19,6 +16,32 @@ pipeline {
   }
 
   stages {
+    stage('Set Environment') {
+      steps {
+        script {
+          def branch = env.GIT_BRANCH?.replaceAll(/^origin\//, '') ?: 'dev'
+          if (branch == 'main' || branch == 'master') {
+            env.DEPLOY_ENV       = 'production'
+            env.ECS_CLUSTER      = 'preto-prod-cluster'
+            env.ECS_SERVICE_API  = 'preto-prod-api'
+            env.ECS_SERVICE_WORKER = 'preto-prod-worker'
+            env.ECS_SERVICE_BEAT = 'preto-prod-beat'
+            env.IMAGE_TAG        = "${BUILD_NUMBER}"
+            env.IMAGE_TAG_LATEST = 'latest'
+          } else {
+            env.DEPLOY_ENV       = 'dev'
+            env.ECS_CLUSTER      = 'preto-dev-cluster'
+            env.ECS_SERVICE_API  = 'preto-dev-api'
+            env.ECS_SERVICE_WORKER = 'preto-dev-worker'
+            env.ECS_SERVICE_BEAT = 'preto-dev-beat'
+            env.IMAGE_TAG        = "dev-${BUILD_NUMBER}"
+            env.IMAGE_TAG_LATEST = 'dev-latest'
+          }
+          echo "Deploying to: ${env.DEPLOY_ENV} (cluster=${env.ECS_CLUSTER}, tag=${env.IMAGE_TAG})"
+        }
+      }
+    }
+
     stage('Notify Start') {
       steps {
         slackSend(
@@ -26,7 +49,8 @@ pipeline {
           tokenCredentialId: 'slack-jenkins',
           botUser: true,
           color: '#439FE0',
-          message: ":rocket: *Build Started* — `${SERVICE_NAME}` #${BUILD_NUMBER}\n" +
+          message: ":rocket: *Build Started* — `preto-api` #${BUILD_NUMBER}\n" +
+                   ">*Environment:* `${env.DEPLOY_ENV}`\n" +
                    ">*Triggered by:* ${currentBuild.getBuildCauses()[0].shortDescription}\n" +
                    ">*Branch:* ${env.GIT_BRANCH ?: 'N/A'}\n" +
                    ">*When:* ${new Date().format('yyyy-MM-dd HH:mm:ss z')}\n" +
@@ -105,8 +129,8 @@ pipeline {
           docker build -t $ECR_REGISTRY/$ECR_REPO:$IMAGE_TAG .
           docker push $ECR_REGISTRY/$ECR_REPO:$IMAGE_TAG
 
-          docker tag $ECR_REGISTRY/$ECR_REPO:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPO:latest
-          docker push $ECR_REGISTRY/$ECR_REPO:latest
+          docker tag $ECR_REGISTRY/$ECR_REPO:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPO:$IMAGE_TAG_LATEST
+          docker push $ECR_REGISTRY/$ECR_REPO:$IMAGE_TAG_LATEST
         '''
       }
     }
@@ -114,8 +138,8 @@ pipeline {
     stage('Deploy ECS') {
       steps {
         sh '''
-          for SERVICE in preto-prod-api preto-prod-worker preto-prod-beat; do
-            echo "Restarting $SERVICE..."
+          for SERVICE in $ECS_SERVICE_API $ECS_SERVICE_WORKER $ECS_SERVICE_BEAT; do
+            echo "Restarting $SERVICE ($DEPLOY_ENV)..."
             aws ecs update-service \
               --cluster $ECS_CLUSTER \
               --service $SERVICE \
@@ -125,10 +149,10 @@ pipeline {
               --output text
           done
 
-          echo "Waiting for preto-prod-api to stabilize..."
+          echo "Waiting for $ECS_SERVICE_API to stabilize..."
           aws ecs wait services-stable \
             --cluster $ECS_CLUSTER \
-            --services preto-prod-api \
+            --services $ECS_SERVICE_API \
             --region $AWS_REGION
         '''
       }
@@ -142,7 +166,8 @@ pipeline {
         tokenCredentialId: 'slack-jenkins',
         botUser: true,
         color: 'good',
-        message: ":white_check_mark: *Build Succeeded* — `${SERVICE_NAME}` #${BUILD_NUMBER}\n" +
+        message: ":white_check_mark: *Build Succeeded* — `preto-api` #${BUILD_NUMBER}\n" +
+                 ">*Environment:* `${env.DEPLOY_ENV}`\n" +
                  ">*Triggered by:* ${currentBuild.getBuildCauses()[0].shortDescription}\n" +
                  ">*Branch:* ${env.GIT_BRANCH ?: 'N/A'}\n" +
                  ">*Duration:* ${currentBuild.durationString.replace(' and counting', '')}\n" +
@@ -156,7 +181,8 @@ pipeline {
         tokenCredentialId: 'slack-jenkins',
         botUser: true,
         color: 'danger',
-        message: ":x: *Build Failed* — `${SERVICE_NAME}` #${BUILD_NUMBER}\n" +
+        message: ":x: *Build Failed* — `preto-api` #${BUILD_NUMBER}\n" +
+                 ">*Environment:* `${env.DEPLOY_ENV ?: 'unknown'}`\n" +
                  ">*Triggered by:* ${currentBuild.getBuildCauses()[0].shortDescription}\n" +
                  ">*Failed stage:* ${env.STAGE_NAME}\n" +
                  ">*Branch:* ${env.GIT_BRANCH ?: 'N/A'}\n" +
