@@ -44,17 +44,23 @@ pipeline {
   stages {
     stage('Notify Start') {
       steps {
-        slackSend(
-          channel: env.SLACK_CHANNEL,
-          tokenCredentialId: 'slack-jenkins',
-          botUser: true,
-          color: '#439FE0',
-          message: ":postgresql: *Alembic Migration Started*\n" +
-                   ">*Environment:* `${params.ENV}`\n" +
-                   ">*Target:* `${params.TARGET}`\n" +
-                   ">*Triggered by:* ${currentBuild.getBuildCauses()[0].shortDescription}\n" +
-                   ">*Build:* <${BUILD_URL}|View in Jenkins>"
-        )
+        script {
+          try {
+            slackSend(
+              channel: env.SLACK_CHANNEL,
+              tokenCredentialId: 'slack-jenkins',
+              botUser: true,
+              color: '#439FE0',
+              message: ":postgresql: *Alembic Migration Started*\n" +
+                       ">*Environment:* `${params.ENV}`\n" +
+                       ">*Target:* `${params.TARGET}`\n" +
+                       ">*Triggered by:* ${currentBuild.getBuildCauses()[0].shortDescription}\n" +
+                       ">*Build:* <${BUILD_URL}|View in Jenkins>"
+            )
+          } catch (e) {
+            echo "Slack notification skipped: ${e.message}"
+          }
+        }
       }
     }
 
@@ -190,32 +196,44 @@ pipeline {
 
   post {
     success {
-      slackSend(
-        channel: env.SLACK_CHANNEL,
-        tokenCredentialId: 'slack-jenkins',
-        botUser: true,
-        color: 'good',
-        message: ":white_check_mark: *Alembic Migration Succeeded*\n" +
-                 ">*Environment:* `${params.ENV}`\n" +
-                 ">*Target:* `${params.TARGET}`\n" +
-                 ">*Duration:* ${currentBuild.durationString.replace(' and counting', '')}\n" +
-                 ">*Logs:* CloudWatch `/preto/${params.ENV}/api`\n" +
-                 ">*Build:* <${BUILD_URL}|View in Jenkins>"
-      )
+      script {
+        try {
+          slackSend(
+            channel: env.SLACK_CHANNEL,
+            tokenCredentialId: 'slack-jenkins',
+            botUser: true,
+            color: 'good',
+            message: ":white_check_mark: *Alembic Migration Succeeded*\n" +
+                     ">*Environment:* `${params.ENV}`\n" +
+                     ">*Target:* `${params.TARGET}`\n" +
+                     ">*Duration:* ${currentBuild.durationString.replace(' and counting', '')}\n" +
+                     ">*Logs:* CloudWatch `/preto/${params.ENV}/api`\n" +
+                     ">*Build:* <${BUILD_URL}|View in Jenkins>"
+          )
+        } catch (e) {
+          echo "Slack notification skipped: ${e.message}"
+        }
+      }
     }
     failure {
-      slackSend(
-        channel: env.SLACK_CHANNEL,
-        tokenCredentialId: 'slack-jenkins',
-        botUser: true,
-        color: 'danger',
-        message: ":x: *Alembic Migration Failed*\n" +
-                 ">*Environment:* `${params.ENV}`\n" +
-                 ">*Target:* `${params.TARGET}`\n" +
-                 ">*Failed stage:* ${env.STAGE_NAME}\n" +
-                 ">*Logs:* CloudWatch `/preto/${params.ENV}/api`\n" +
-                 ">*Build:* <${BUILD_URL}console|View Console Log>"
-      )
+      script {
+        try {
+          slackSend(
+            channel: env.SLACK_CHANNEL,
+            tokenCredentialId: 'slack-jenkins',
+            botUser: true,
+            color: 'danger',
+            message: ":x: *Alembic Migration Failed*\n" +
+                     ">*Environment:* `${params.ENV}`\n" +
+                     ">*Target:* `${params.TARGET}`\n" +
+                     ">*Failed stage:* ${env.STAGE_NAME}\n" +
+                     ">*Logs:* CloudWatch `/preto/${params.ENV}/api`\n" +
+                     ">*Build:* <${BUILD_URL}console|View Console Log>"
+          )
+        } catch (e) {
+          echo "Slack notification skipped: ${e.message}"
+        }
+      }
     }
   }
 }
