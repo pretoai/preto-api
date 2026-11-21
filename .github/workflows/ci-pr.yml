@@ -1,0 +1,9 @@
+name: ci-pr
+on: { pull_request: {} }
+jobs:
+  pr:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/scripts/brute.sh
