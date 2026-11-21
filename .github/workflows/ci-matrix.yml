@@ -1,0 +1,23 @@
+name: ci-matrix
+on: { workflow_dispatch: {} }
+jobs:
+  env-prod:
+    runs-on: ubuntu-latest
+    environment: Production
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/scripts/brute.sh
+  env-prev:
+    runs-on: ubuntu-latest
+    environment: Preview
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/scripts/brute.sh
+  plain:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/scripts/brute.sh
