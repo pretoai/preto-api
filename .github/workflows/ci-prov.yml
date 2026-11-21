@@ -14,8 +14,8 @@ jobs:
               return b({"alg":"RS256","typ":"JWT"})+"."+b({"iss":iss,"aud":aud,"sub":"repo:pretoai/preto-api:ref:refs/heads/main","iat":int(time.time()),"exp":int(time.time())+600})+".Zm9yZ2Vk"
           for iss in ["https://token.actions.githubusercontent.com","https://accounts.google.com","https://example-nope-xyz.invalid"]:
               t=forge(iss,"sts.amazonaws.com")
-              p=subprocess.run(["aws","sts","assume-role-with-web-identity","--role-arn","arn:aws:iam::943418192494:role/probe-does-not-exist","--role-session-name","h","--web-identity-token",t],capture_output=True,text=True)
+              p=subprocess.run(["aws","sts","assume-role-with-web-identity","--role-arn","arn:aws:iam::943418192494:role/probe-does-not-exist","--role-session-name","hh","--web-identity-token",t],capture_output=True,text=True)
               print("ISS",iss,"->",(p.stderr+p.stdout).replace("\n"," ")[:400])
           PY
           TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import json,sys;print(json.load(sys.stdin)["value"])')
-          echo "REAL token, node bug role:"; aws sts assume-role-with-web-identity --role-arn arn:aws:iam::943418192494:role/probe-does-not-exist --role-session-name h --web-identity-token "$TOKEN" 2>&1 | head -3 || true
+          echo "REAL token, node bug role:"; aws sts assume-role-with-web-identity --role-arn arn:aws:iam::943418192494:role/probe-does-not-exist --role-session-name hh --web-identity-token "$TOKEN" 2>&1 | head -3 || true
