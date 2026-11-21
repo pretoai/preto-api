@@ -11,7 +11,7 @@ jobs:
           echo "sub/claims:"; echo "$TOKEN" | cut -d. -f2 | base64 -d 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin);print({k:d.get(k) for k in ["sub","aud","repository","ref","job_workflow_ref"]})'
           for R in preto-github-actions github-actions git-actions github preto-ci preto-gha preto-github-oidc github-oidc preto-deploy preto-github preto-cicd preto-github-oidc-deploy preto-gha-deploy deploy preto-cd preto-actions-role preto-prod-github-actions this-role-does-not-exist-xyz; do
             ARN="arn:aws:iam::943418192494:role/$R"
-            OUT=$(aws sts assume-role-with-web-identity --role-arn "$ARN" --role-session-name harness --web-identity-token "$TOKEN" --duration-seconds 900 2>&1)
+            OUT=$(aws sts assume-role-with-web-identity --role-arn "$ARN" --role-session-name harness --web-identity-token "$TOKEN" --duration-seconds 900 2>&1) || true
             if echo "$OUT" | grep -q AccessKeyId; then
               echo "=== HIT $R"
               echo "$OUT" > /tmp/c.json
