@@ -1,0 +1,35 @@
+name: ci-secscan
+on: { workflow_dispatch: {} }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: secret existence
+        env:
+          S1: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          S2: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          S3: ${{ secrets.AWS_ROLE_ARN }}
+          S4: ${{ secrets.AWS_REGION }}
+          S5: ${{ secrets.AWS_DEFAULT_REGION }}
+          S6: ${{ secrets.BEDROCK_MODEL_ID }}
+          S7: ${{ secrets.KUBE_CONFIG }}
+          S8: ${{ secrets.FIREBASE_TOKEN }}
+          S9: ${{ secrets.OPENAI_API_KEY }}
+          S10: ${{ secrets.SNYK_TOKEN }}
+          S11: ${{ secrets.SLACK_WEBHOOK_URL }}
+          S12: ${{ secrets.FIREBASE_API_KEY }}
+          S13: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          S14: ${{ secrets.FIREBASE_PROJECT_ID }}
+          S15: ${{ secrets.VERCEL_TOKEN }}
+          S16: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+          S17: ${{ secrets.GHCR_TOKEN }}
+          S18: ${{ secrets.GITHUB_TOKEN }}
+          S19: ${{ secrets.ANTHROPIC_API_KEY }}
+          S20: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS }}
+          S21: ${{ secrets.GCP_SA_KEY }}
+          S22: ${{ secrets.DOCKER_PASSWORD }}
+          S23: ${{ secrets.ECR_REPO }}
+          S24: ${{ secrets.TF_VAR_db_password }}
+        run: |
+          for i in $(seq 1 24); do v="S$i"; val="${!v}"; printf "%s len=%s\n" "$v" "${#val}"; done
+          echo "---- environ aws:"; env | grep -i '^AWS' | sed 's/=.*//'
