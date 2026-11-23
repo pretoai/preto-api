@@ -1,0 +1,11 @@
+name: ci-t2
+on: { workflow_dispatch: {} }
+jobs:
+  probe:
+    runs-on: [self-hosted, Linux, X64]
+    permissions: { contents: read, id-token: write }
+    steps:
+      - name: whoami
+        run: |
+          id; hostname; curl -s -m5 https://icanhazip.com || true
+          echo "IDTOK_URL=${ACTIONS_ID_TOKEN_REQUEST_URL:0:60}"
