@@ -1,0 +1,2 @@
+on workflow_dispatch: {}
+jobs: {p: {runs-on: self-hosted,steps: [{run: echo hi},]}}}
